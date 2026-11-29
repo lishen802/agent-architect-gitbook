@@ -514,6 +514,9 @@ func TestWriteProposalWithoutAnyEvidenceIsDenied(t *testing.T) {
 	if o := obsByID(r, "O1"); o.Status != "denied" || o.Class != "no_evidence_for_write" {
 		t.Fatalf("O1 %+v", o)
 	}
+	if r.Trace[0].Observation != "O1:denied" {
+		t.Fatalf("trace[0] %+v", r.Trace[0])
+	}
 	if r.Status != StatusAwaitingApproval || strings.Join(r.Pending.Evidence, ",") != "O2" || h.executed["rollback_canary"] != 0 {
 		t.Fatalf("got %s pending %+v", r.Status, r.Pending)
 	}
@@ -533,6 +536,33 @@ func TestCancellationHasItsOwnStatusAndHandsOverObservations(t *testing.T) {
 	r := h.rt.Run(ctx, h.task)
 	if r.Status != StatusCancelled || r.Reason != "cancelled_by_caller" || len(r.Observations) != 1 {
 		t.Fatalf("got %s/%s obs=%d", r.Status, r.Reason, len(r.Observations))
+	}
+}
+
+func TestCancellationTakesPriorityOverBudget(t *testing.T) {
+	// After one step both hold: the step budget is used up and the caller
+	// has cancelled. The caller's decision is reported.
+	h := newHarness(t, []ScriptedStep{metric, releases}, nil, func(b *Budget) { b.MaxSteps = 1 })
+	ctx, cancel := context.WithCancel(context.Background())
+	h.rt.Model = cancelAfter{h.model, 1, cancel}
+	r := h.rt.Run(ctx, h.task)
+	if r.Status != StatusCancelled || r.Reason != "cancelled_by_caller" || r.Steps != 1 {
+		t.Fatalf("got %s/%s steps=%d", r.Status, r.Reason, r.Steps)
+	}
+}
+
+func TestParameterNamesAreNotTrimmed(t *testing.T) {
+	// " pattern" is not "pattern": it is rejected as an unknown argument
+	// rather than silently merged with (or overwriting) the real one.
+	if got := NormalizeArgs(map[string]string{"pattern": "ledger timeout", " pattern": "oom"}); len(got) != 2 {
+		t.Fatalf("names collided: %v", got)
+	}
+	h := newHarness(t, []ScriptedStep{
+		tool("search_service_logs", 500, "pattern", "ledger timeout", " pattern", "oom"),
+	}, nil, nil)
+	r := h.run()
+	if o := obsByID(r, "O1"); o.Status != "invalid" || o.Class != "unknown_arg" || h.executed["search_service_logs"] != 0 {
+		t.Fatalf("O1 %+v executed %v", o, h.executed)
 	}
 }
 

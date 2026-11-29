@@ -170,14 +170,16 @@ type run struct {
 	rejected   int
 }
 
-// NormalizeArgs trims surrounding whitespace once. The same normalized
+// NormalizeArgs trims surrounding whitespace from argument values once.
+// Parameter names are left untouched, so " pattern" stays an unknown
+// argument instead of silently colliding with "pattern". The same normalized
 // arguments are used for validation, policy, repeat detection and execution,
 // so two proposals count as the same action only if the tool would treat
 // them the same way. Case is preserved: log search here is case-sensitive.
 func NormalizeArgs(args map[string]string) map[string]string {
 	out := make(map[string]string, len(args))
 	for k, v := range args {
-		out[strings.TrimSpace(k)] = strings.TrimSpace(v)
+		out[k] = strings.TrimSpace(v)
 	}
 	return out
 }
@@ -202,14 +204,14 @@ func (r *Runtime) Run(ctx context.Context, task Task) Result {
 		facts: map[string]bool{}, executed: map[string]string{}}
 	modelFailures := 0
 	for {
-		// 1. Hard limits are checked before every model call.
+		// 1. Caller cancellation takes priority over budget limits; it is a
+		// caller decision, and the caller still receives every observation.
+		if err := ctx.Err(); err != nil {
+			return r.finish(s, StatusCancelled, "cancelled_by_caller", nil, nil, "")
+		}
+		// Hard limits are checked before every model call.
 		if reason := r.limitBeforeModel(s); reason != "" {
 			return r.finish(s, StatusStoppedBudget, reason, nil, nil, "")
-		}
-		if err := ctx.Err(); err != nil {
-			// Cancellation is a caller decision, not a budget limit; the
-			// caller still receives every observation gathered so far.
-			return r.finish(s, StatusCancelled, "cancelled_by_caller", nil, nil, "")
 		}
 		// 2. The model proposes. Call failures are retried within budget.
 		r.Clock.Advance(r.ModelLatency)

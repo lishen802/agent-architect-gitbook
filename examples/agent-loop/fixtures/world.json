@@ -1,0 +1,63 @@
+{
+  "service": "payment-api",
+  "tools": {
+    "query_service_metric": {
+      "effect": "read",
+      "required": ["service", "metric", "group_by"],
+      "enum": {"metric": ["error_rate", "latency_p99"], "group_by": ["none", "instance"]},
+      "latency_ms": 400, "timeout_ms": 5000,
+      "results": [
+        {"match": {"metric": "error_rate", "group_by": "none"},
+         "text": "10:00—10:10 HTTP 5xx 比例 5.2%，此前十分钟 0.2%", "facts": ["error_rate_overall"]},
+        {"match": {"metric": "error_rate", "group_by": "instance"},
+         "text": "10:00—10:10 pay-7 23.0%、pay-9 22.6%，其余 7 个实例均不高于 0.3%", "facts": ["error_by_instance"]}
+      ]
+    },
+    "list_service_releases": {
+      "effect": "read",
+      "required": ["service"],
+      "latency_ms": 200, "timeout_ms": 5000,
+      "results": [
+        {"match": {}, "text": "09:58 v1.8.3 灰度发布到 pay-7、pay-9；其余实例运行 v1.8.2", "facts": ["deploy_scope"]}
+      ]
+    },
+    "search_service_logs": {
+      "effect": "read",
+      "required": ["service", "pattern"],
+      "latency_ms": 1200, "timeout_ms": 5000,
+      "results": [
+        {"match": {"pattern": "ledger timeout"},
+         "text": "抽样 200 条错误日志中 37 条为 ledger 调用超时，均来自 pay-7、pay-9", "facts": ["log_pattern"]}
+      ]
+    },
+    "query_dependency_health": {
+      "effect": "read",
+      "required": ["service", "dependency"],
+      "enum": {"dependency": ["ledger", "risk-engine"]},
+      "latency_ms": 500, "timeout_ms": 5000,
+      "results": [
+        {"match": {"dependency": "ledger"},
+         "text": "同期 ledger 服务端 p99 120ms、错误率 0.1%；来自 v1.8.2 实例的调用正常", "facts": ["dependency_health"]},
+        {"match": {"dependency": "risk-engine"},
+         "text": "同期 risk-engine 指标正常", "facts": ["risk_engine_health"]}
+      ]
+    },
+    "get_release_diff": {
+      "effect": "read",
+      "required": ["service", "from", "to"],
+      "latency_ms": 300, "timeout_ms": 5000,
+      "results": [
+        {"match": {"from": "v1.8.2", "to": "v1.8.3"},
+         "text": "配置差异：ledger 客户端连接池上限 50 → 10；其余为文案修改", "facts": ["config_diff"]}
+      ]
+    },
+    "rollback_canary": {
+      "effect": "write",
+      "required": ["service", "version"],
+      "latency_ms": 3000, "timeout_ms": 30000,
+      "results": [
+        {"match": {}, "text": "（示例从不执行写操作）", "facts": []}
+      ]
+    }
+  }
+}

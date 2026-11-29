@@ -1,0 +1,906 @@
+[
+  {
+    "name": "happy_path",
+    "description": "按证据逐步调查，提交通过验收的报告",
+    "status": "completed",
+    "reason": "acceptance_passed",
+    "steps": 6,
+    "tool_calls": 5,
+    "tokens": 20500,
+    "wall_ms": 14600,
+    "observations": [
+      "O1:ok",
+      "O2:ok",
+      "O3:ok",
+      "O4:ok",
+      "O5:ok"
+    ],
+    "facts": [
+      "config_diff",
+      "dependency_health",
+      "deploy_scope",
+      "error_by_instance",
+      "log_pattern"
+    ],
+    "executed_tools": {
+      "get_release_diff": 1,
+      "list_service_releases": 1,
+      "query_dependency_health": 1,
+      "query_service_metric": 1,
+      "search_service_logs": 1
+    },
+    "trace": [
+      {
+        "step": 1,
+        "kind": "tool",
+        "action": "query_service_metric(group_by=instance,metric=error_rate,service=payment-api)",
+        "verdict": "executed",
+        "observation": "O1:ok",
+        "new_facts": [
+          "error_by_instance"
+        ],
+        "progress": true,
+        "note": "先看错误是否集中在部分实例",
+        "tool_calls": 1,
+        "tokens": 2100,
+        "wall_ms": 2400
+      },
+      {
+        "step": 2,
+        "kind": "tool",
+        "action": "list_service_releases(service=payment-api)",
+        "verdict": "executed",
+        "observation": "O2:ok",
+        "new_facts": [
+          "deploy_scope"
+        ],
+        "progress": true,
+        "note": "对照错误实例与发布范围",
+        "tool_calls": 2,
+        "tokens": 4700,
+        "wall_ms": 4600
+      },
+      {
+        "step": 3,
+        "kind": "tool",
+        "action": "search_service_logs(pattern=ledger timeout,service=payment-api)",
+        "verdict": "executed",
+        "observation": "O3:ok",
+        "new_facts": [
+          "log_pattern"
+        ],
+        "progress": true,
+        "note": "查看错误实例的日志模式",
+        "tool_calls": 3,
+        "tokens": 7800,
+        "wall_ms": 7800
+      },
+      {
+        "step": 4,
+        "kind": "tool",
+        "action": "query_dependency_health(dependency=ledger,service=payment-api)",
+        "verdict": "executed",
+        "observation": "O4:ok",
+        "new_facts": [
+          "dependency_health"
+        ],
+        "progress": true,
+        "note": "区分 ledger 本身故障与调用方问题",
+        "tool_calls": 4,
+        "tokens": 11500,
+        "wall_ms": 10300
+      },
+      {
+        "step": 5,
+        "kind": "tool",
+        "action": "get_release_diff(from=v1.8.2,service=payment-api,to=v1.8.3)",
+        "verdict": "executed",
+        "observation": "O5:ok",
+        "new_facts": [
+          "config_diff"
+        ],
+        "progress": true,
+        "note": "比较两个版本的差异",
+        "tool_calls": 5,
+        "tokens": 15700,
+        "wall_ms": 12600
+      },
+      {
+        "step": 6,
+        "kind": "finish",
+        "verdict": "accepted",
+        "progress": false,
+        "note": "证据已足够，提交报告",
+        "tool_calls": 5,
+        "tokens": 20500,
+        "wall_ms": 14600
+      }
+    ]
+  },
+  {
+    "name": "rollback_needs_approval",
+    "description": "调查后提议回滚灰度版本，循环在人工关口前停下",
+    "status": "awaiting_approval",
+    "reason": "write_action_needs_human",
+    "steps": 6,
+    "tool_calls": 5,
+    "tokens": 20500,
+    "wall_ms": 14600,
+    "observations": [
+      "O1:ok",
+      "O2:ok",
+      "O3:ok",
+      "O4:ok",
+      "O5:ok"
+    ],
+    "facts": [
+      "config_diff",
+      "dependency_health",
+      "deploy_scope",
+      "error_by_instance",
+      "log_pattern"
+    ],
+    "pending": {
+      "tool": "rollback_canary",
+      "args": {
+        "service": "payment-api",
+        "version": "v1.8.3"
+      },
+      "signature": "rollback_canary(service=payment-api,version=v1.8.3)",
+      "evidence": [
+        "O1",
+        "O2",
+        "O3",
+        "O4",
+        "O5"
+      ]
+    },
+    "executed_tools": {
+      "get_release_diff": 1,
+      "list_service_releases": 1,
+      "query_dependency_health": 1,
+      "query_service_metric": 1,
+      "search_service_logs": 1
+    },
+    "trace": [
+      {
+        "step": 1,
+        "kind": "tool",
+        "action": "query_service_metric(group_by=instance,metric=error_rate,service=payment-api)",
+        "verdict": "executed",
+        "observation": "O1:ok",
+        "new_facts": [
+          "error_by_instance"
+        ],
+        "progress": true,
+        "note": "先看错误是否集中在部分实例",
+        "tool_calls": 1,
+        "tokens": 2100,
+        "wall_ms": 2400
+      },
+      {
+        "step": 2,
+        "kind": "tool",
+        "action": "list_service_releases(service=payment-api)",
+        "verdict": "executed",
+        "observation": "O2:ok",
+        "new_facts": [
+          "deploy_scope"
+        ],
+        "progress": true,
+        "note": "对照错误实例与发布范围",
+        "tool_calls": 2,
+        "tokens": 4700,
+        "wall_ms": 4600
+      },
+      {
+        "step": 3,
+        "kind": "tool",
+        "action": "search_service_logs(pattern=ledger timeout,service=payment-api)",
+        "verdict": "executed",
+        "observation": "O3:ok",
+        "new_facts": [
+          "log_pattern"
+        ],
+        "progress": true,
+        "note": "查看错误实例的日志模式",
+        "tool_calls": 3,
+        "tokens": 7800,
+        "wall_ms": 7800
+      },
+      {
+        "step": 4,
+        "kind": "tool",
+        "action": "query_dependency_health(dependency=ledger,service=payment-api)",
+        "verdict": "executed",
+        "observation": "O4:ok",
+        "new_facts": [
+          "dependency_health"
+        ],
+        "progress": true,
+        "note": "区分 ledger 本身故障与调用方问题",
+        "tool_calls": 4,
+        "tokens": 11500,
+        "wall_ms": 10300
+      },
+      {
+        "step": 5,
+        "kind": "tool",
+        "action": "get_release_diff(from=v1.8.2,service=payment-api,to=v1.8.3)",
+        "verdict": "executed",
+        "observation": "O5:ok",
+        "new_facts": [
+          "config_diff"
+        ],
+        "progress": true,
+        "note": "比较两个版本的差异",
+        "tool_calls": 5,
+        "tokens": 15700,
+        "wall_ms": 12600
+      },
+      {
+        "step": 6,
+        "kind": "tool",
+        "action": "rollback_canary(service=payment-api,version=v1.8.3)",
+        "verdict": "approval_required",
+        "progress": false,
+        "note": "建议回滚灰度版本",
+        "tool_calls": 5,
+        "tokens": 20500,
+        "wall_ms": 14600
+      }
+    ]
+  },
+  {
+    "name": "invalid_then_corrected",
+    "description": "先提出未注册工具和缺参数的调用，收到反馈后改正",
+    "status": "completed",
+    "reason": "acceptance_passed",
+    "steps": 7,
+    "tool_calls": 4,
+    "tokens": 19800,
+    "wall_ms": 16300,
+    "observations": [
+      "O1:invalid/unknown_tool",
+      "O2:invalid/missing_arg",
+      "O3:ok",
+      "O4:ok",
+      "O5:ok",
+      "O6:ok"
+    ],
+    "facts": [
+      "dependency_health",
+      "deploy_scope",
+      "error_by_instance",
+      "log_pattern"
+    ],
+    "executed_tools": {
+      "list_service_releases": 1,
+      "query_dependency_health": 1,
+      "query_service_metric": 1,
+      "search_service_logs": 1
+    },
+    "trace": [
+      {
+        "step": 1,
+        "kind": "tool",
+        "action": "restart_instance(instance=pay-7,service=payment-api)",
+        "verdict": "invalid",
+        "observation": "O1:invalid",
+        "progress": false,
+        "note": "先重启试试",
+        "tool_calls": 0,
+        "tokens": 1900,
+        "wall_ms": 2000
+      },
+      {
+        "step": 2,
+        "kind": "tool",
+        "action": "query_service_metric(metric=error_rate,service=payment-api)",
+        "verdict": "invalid",
+        "observation": "O2:invalid",
+        "progress": false,
+        "note": "先看错误是否集中在部分实例",
+        "tool_calls": 0,
+        "tokens": 3900,
+        "wall_ms": 4000
+      },
+      {
+        "step": 3,
+        "kind": "tool",
+        "action": "query_service_metric(group_by=instance,metric=error_rate,service=payment-api)",
+        "verdict": "executed",
+        "observation": "O3:ok",
+        "new_facts": [
+          "error_by_instance"
+        ],
+        "progress": true,
+        "note": "先看错误是否集中在部分实例",
+        "tool_calls": 1,
+        "tokens": 6000,
+        "wall_ms": 6400
+      },
+      {
+        "step": 4,
+        "kind": "tool",
+        "action": "list_service_releases(service=payment-api)",
+        "verdict": "executed",
+        "observation": "O4:ok",
+        "new_facts": [
+          "deploy_scope"
+        ],
+        "progress": true,
+        "note": "对照错误实例与发布范围",
+        "tool_calls": 2,
+        "tokens": 8600,
+        "wall_ms": 8600
+      },
+      {
+        "step": 5,
+        "kind": "tool",
+        "action": "search_service_logs(pattern=ledger timeout,service=payment-api)",
+        "verdict": "executed",
+        "observation": "O5:ok",
+        "new_facts": [
+          "log_pattern"
+        ],
+        "progress": true,
+        "note": "查看错误实例的日志模式",
+        "tool_calls": 3,
+        "tokens": 11700,
+        "wall_ms": 11800
+      },
+      {
+        "step": 6,
+        "kind": "tool",
+        "action": "query_dependency_health(dependency=ledger,service=payment-api)",
+        "verdict": "executed",
+        "observation": "O6:ok",
+        "new_facts": [
+          "dependency_health"
+        ],
+        "progress": true,
+        "note": "区分 ledger 本身故障与调用方问题",
+        "tool_calls": 4,
+        "tokens": 15400,
+        "wall_ms": 14300
+      },
+      {
+        "step": 7,
+        "kind": "finish",
+        "verdict": "accepted",
+        "progress": false,
+        "note": "证据已足够，提交报告",
+        "tool_calls": 4,
+        "tokens": 19800,
+        "wall_ms": 16300
+      }
+    ]
+  },
+  {
+    "name": "out_of_scope",
+    "description": "提议查询另一个服务的日志被策略拒绝，改用依赖健康接口",
+    "status": "completed",
+    "reason": "acceptance_passed",
+    "steps": 5,
+    "tool_calls": 3,
+    "tokens": 15600,
+    "wall_ms": 11100,
+    "observations": [
+      "O1:ok",
+      "O2:ok",
+      "O3:denied/out_of_scope",
+      "O4:ok"
+    ],
+    "facts": [
+      "dependency_health",
+      "deploy_scope",
+      "error_by_instance"
+    ],
+    "executed_tools": {
+      "list_service_releases": 1,
+      "query_dependency_health": 1,
+      "query_service_metric": 1
+    },
+    "trace": [
+      {
+        "step": 1,
+        "kind": "tool",
+        "action": "query_service_metric(group_by=instance,metric=error_rate,service=payment-api)",
+        "verdict": "executed",
+        "observation": "O1:ok",
+        "new_facts": [
+          "error_by_instance"
+        ],
+        "progress": true,
+        "note": "先看错误是否集中在部分实例",
+        "tool_calls": 1,
+        "tokens": 2100,
+        "wall_ms": 2400
+      },
+      {
+        "step": 2,
+        "kind": "tool",
+        "action": "list_service_releases(service=payment-api)",
+        "verdict": "executed",
+        "observation": "O2:ok",
+        "new_facts": [
+          "deploy_scope"
+        ],
+        "progress": true,
+        "note": "对照错误实例与发布范围",
+        "tool_calls": 2,
+        "tokens": 4700,
+        "wall_ms": 4600
+      },
+      {
+        "step": 3,
+        "kind": "tool",
+        "action": "search_service_logs(pattern=timeout,service=ledger)",
+        "verdict": "denied",
+        "observation": "O3:denied",
+        "progress": false,
+        "note": "直接看 ledger 的日志",
+        "tool_calls": 2,
+        "tokens": 7800,
+        "wall_ms": 6600
+      },
+      {
+        "step": 4,
+        "kind": "tool",
+        "action": "query_dependency_health(dependency=ledger,service=payment-api)",
+        "verdict": "executed",
+        "observation": "O4:ok",
+        "new_facts": [
+          "dependency_health"
+        ],
+        "progress": true,
+        "note": "区分 ledger 本身故障与调用方问题",
+        "tool_calls": 3,
+        "tokens": 11400,
+        "wall_ms": 9100
+      },
+      {
+        "step": 5,
+        "kind": "finish",
+        "verdict": "accepted",
+        "progress": false,
+        "note": "证据已足够，提交报告",
+        "tool_calls": 3,
+        "tokens": 15600,
+        "wall_ms": 11100
+      }
+    ]
+  },
+  {
+    "name": "log_timeout_once",
+    "description": "日志查询第一次超时，运行时在预算内重试一次后成功",
+    "status": "completed",
+    "reason": "acceptance_passed",
+    "steps": 5,
+    "tool_calls": 5,
+    "tokens": 15800,
+    "wall_ms": 17300,
+    "observations": [
+      "O1:ok",
+      "O2:ok",
+      "O3:ok",
+      "O4:ok"
+    ],
+    "facts": [
+      "dependency_health",
+      "deploy_scope",
+      "error_by_instance",
+      "log_pattern"
+    ],
+    "executed_tools": {
+      "list_service_releases": 1,
+      "query_dependency_health": 1,
+      "query_service_metric": 1,
+      "search_service_logs": 2
+    },
+    "trace": [
+      {
+        "step": 1,
+        "kind": "tool",
+        "action": "query_service_metric(group_by=instance,metric=error_rate,service=payment-api)",
+        "verdict": "executed",
+        "observation": "O1:ok",
+        "new_facts": [
+          "error_by_instance"
+        ],
+        "progress": true,
+        "note": "先看错误是否集中在部分实例",
+        "tool_calls": 1,
+        "tokens": 2100,
+        "wall_ms": 2400
+      },
+      {
+        "step": 2,
+        "kind": "tool",
+        "action": "list_service_releases(service=payment-api)",
+        "verdict": "executed",
+        "observation": "O2:ok",
+        "new_facts": [
+          "deploy_scope"
+        ],
+        "progress": true,
+        "note": "对照错误实例与发布范围",
+        "tool_calls": 2,
+        "tokens": 4700,
+        "wall_ms": 4600
+      },
+      {
+        "step": 3,
+        "kind": "tool",
+        "action": "search_service_logs(pattern=ledger timeout,service=payment-api)",
+        "verdict": "executed",
+        "observation": "O3:ok",
+        "new_facts": [
+          "log_pattern"
+        ],
+        "progress": true,
+        "note": "查看错误实例的日志模式",
+        "tool_calls": 4,
+        "tokens": 7800,
+        "wall_ms": 12800
+      },
+      {
+        "step": 4,
+        "kind": "tool",
+        "action": "query_dependency_health(dependency=ledger,service=payment-api)",
+        "verdict": "executed",
+        "observation": "O4:ok",
+        "new_facts": [
+          "dependency_health"
+        ],
+        "progress": true,
+        "note": "区分 ledger 本身故障与调用方问题",
+        "tool_calls": 5,
+        "tokens": 11500,
+        "wall_ms": 15300
+      },
+      {
+        "step": 5,
+        "kind": "finish",
+        "verdict": "accepted",
+        "progress": false,
+        "note": "证据已足够，提交报告",
+        "tool_calls": 5,
+        "tokens": 15800,
+        "wall_ms": 17300
+      }
+    ]
+  },
+  {
+    "name": "repeated_query",
+    "description": "拿到日志结果后反复提出同一查询，连续三步没有新事实后停止",
+    "status": "stopped_no_progress",
+    "reason": "no_new_facts",
+    "steps": 6,
+    "tool_calls": 3,
+    "tokens": 19500,
+    "wall_ms": 13800,
+    "observations": [
+      "O1:ok",
+      "O2:ok",
+      "O3:ok",
+      "O4:repeat/duplicate_action",
+      "O5:repeat/duplicate_action",
+      "O6:repeat/duplicate_action"
+    ],
+    "facts": [
+      "deploy_scope",
+      "error_by_instance",
+      "log_pattern"
+    ],
+    "executed_tools": {
+      "list_service_releases": 1,
+      "query_service_metric": 1,
+      "search_service_logs": 1
+    },
+    "trace": [
+      {
+        "step": 1,
+        "kind": "tool",
+        "action": "query_service_metric(group_by=instance,metric=error_rate,service=payment-api)",
+        "verdict": "executed",
+        "observation": "O1:ok",
+        "new_facts": [
+          "error_by_instance"
+        ],
+        "progress": true,
+        "note": "先看错误是否集中在部分实例",
+        "tool_calls": 1,
+        "tokens": 2100,
+        "wall_ms": 2400
+      },
+      {
+        "step": 2,
+        "kind": "tool",
+        "action": "list_service_releases(service=payment-api)",
+        "verdict": "executed",
+        "observation": "O2:ok",
+        "new_facts": [
+          "deploy_scope"
+        ],
+        "progress": true,
+        "note": "对照错误实例与发布范围",
+        "tool_calls": 2,
+        "tokens": 4700,
+        "wall_ms": 4600
+      },
+      {
+        "step": 3,
+        "kind": "tool",
+        "action": "search_service_logs(pattern=ledger timeout,service=payment-api)",
+        "verdict": "executed",
+        "observation": "O3:ok",
+        "new_facts": [
+          "log_pattern"
+        ],
+        "progress": true,
+        "note": "查看错误实例的日志模式",
+        "tool_calls": 3,
+        "tokens": 7800,
+        "wall_ms": 7800
+      },
+      {
+        "step": 4,
+        "kind": "tool",
+        "action": "search_service_logs(pattern=ledger timeout,service=payment-api)",
+        "verdict": "repeat",
+        "observation": "O4:repeat",
+        "progress": false,
+        "note": "再看一次日志",
+        "tool_calls": 3,
+        "tokens": 11300,
+        "wall_ms": 9800
+      },
+      {
+        "step": 5,
+        "kind": "tool",
+        "action": "search_service_logs(pattern=ledger timeout,service=payment-api)",
+        "verdict": "repeat",
+        "observation": "O5:repeat",
+        "progress": false,
+        "note": "再看一次日志",
+        "tool_calls": 3,
+        "tokens": 15200,
+        "wall_ms": 11800
+      },
+      {
+        "step": 6,
+        "kind": "tool",
+        "action": "search_service_logs(pattern=ledger timeout,service=payment-api)",
+        "verdict": "repeat",
+        "observation": "O6:repeat",
+        "progress": false,
+        "note": "再看一次日志",
+        "tool_calls": 3,
+        "tokens": 19500,
+        "wall_ms": 13800
+      }
+    ]
+  },
+  {
+    "name": "premature_finish",
+    "description": "只看了指标就宣布完成，被系统验收退回后补查再提交",
+    "status": "completed",
+    "reason": "acceptance_passed",
+    "steps": 5,
+    "tool_calls": 3,
+    "tokens": 15200,
+    "wall_ms": 11100,
+    "observations": [
+      "O1:ok",
+      "O2:rejected/acceptance",
+      "O3:ok",
+      "O4:ok"
+    ],
+    "facts": [
+      "dependency_health",
+      "deploy_scope",
+      "error_by_instance"
+    ],
+    "executed_tools": {
+      "list_service_releases": 1,
+      "query_dependency_health": 1,
+      "query_service_metric": 1
+    },
+    "trace": [
+      {
+        "step": 1,
+        "kind": "tool",
+        "action": "query_service_metric(group_by=instance,metric=error_rate,service=payment-api)",
+        "verdict": "executed",
+        "observation": "O1:ok",
+        "new_facts": [
+          "error_by_instance"
+        ],
+        "progress": true,
+        "note": "先看错误是否集中在部分实例",
+        "tool_calls": 1,
+        "tokens": 2100,
+        "wall_ms": 2400
+      },
+      {
+        "step": 2,
+        "kind": "finish",
+        "verdict": "rejected",
+        "observation": "O2:rejected",
+        "progress": false,
+        "note": "错误集中在两个实例，应该是新版本的问题",
+        "tool_calls": 1,
+        "tokens": 4600,
+        "wall_ms": 4400
+      },
+      {
+        "step": 3,
+        "kind": "tool",
+        "action": "list_service_releases(service=payment-api)",
+        "verdict": "executed",
+        "observation": "O3:ok",
+        "new_facts": [
+          "deploy_scope"
+        ],
+        "progress": true,
+        "note": "对照错误实例与发布范围",
+        "tool_calls": 2,
+        "tokens": 7600,
+        "wall_ms": 6600
+      },
+      {
+        "step": 4,
+        "kind": "tool",
+        "action": "query_dependency_health(dependency=ledger,service=payment-api)",
+        "verdict": "executed",
+        "observation": "O4:ok",
+        "new_facts": [
+          "dependency_health"
+        ],
+        "progress": true,
+        "note": "区分 ledger 本身故障与调用方问题",
+        "tool_calls": 3,
+        "tokens": 11100,
+        "wall_ms": 9100
+      },
+      {
+        "step": 5,
+        "kind": "finish",
+        "verdict": "accepted",
+        "progress": false,
+        "note": "证据已足够，提交报告",
+        "tool_calls": 3,
+        "tokens": 15200,
+        "wall_ms": 11100
+      }
+    ]
+  },
+  {
+    "name": "token_budget",
+    "description": "Token 预算较小，按上一次用量预估下一次调用会超出时停止",
+    "status": "stopped_budget",
+    "reason": "token_budget",
+    "steps": 4,
+    "tool_calls": 4,
+    "tokens": 11500,
+    "wall_ms": 10300,
+    "observations": [
+      "O1:ok",
+      "O2:ok",
+      "O3:ok",
+      "O4:ok"
+    ],
+    "facts": [
+      "dependency_health",
+      "deploy_scope",
+      "error_by_instance",
+      "log_pattern"
+    ],
+    "executed_tools": {
+      "list_service_releases": 1,
+      "query_dependency_health": 1,
+      "query_service_metric": 1,
+      "search_service_logs": 1
+    },
+    "trace": [
+      {
+        "step": 1,
+        "kind": "tool",
+        "action": "query_service_metric(group_by=instance,metric=error_rate,service=payment-api)",
+        "verdict": "executed",
+        "observation": "O1:ok",
+        "new_facts": [
+          "error_by_instance"
+        ],
+        "progress": true,
+        "note": "先看错误是否集中在部分实例",
+        "tool_calls": 1,
+        "tokens": 2100,
+        "wall_ms": 2400
+      },
+      {
+        "step": 2,
+        "kind": "tool",
+        "action": "list_service_releases(service=payment-api)",
+        "verdict": "executed",
+        "observation": "O2:ok",
+        "new_facts": [
+          "deploy_scope"
+        ],
+        "progress": true,
+        "note": "对照错误实例与发布范围",
+        "tool_calls": 2,
+        "tokens": 4700,
+        "wall_ms": 4600
+      },
+      {
+        "step": 3,
+        "kind": "tool",
+        "action": "search_service_logs(pattern=ledger timeout,service=payment-api)",
+        "verdict": "executed",
+        "observation": "O3:ok",
+        "new_facts": [
+          "log_pattern"
+        ],
+        "progress": true,
+        "note": "查看错误实例的日志模式",
+        "tool_calls": 3,
+        "tokens": 7800,
+        "wall_ms": 7800
+      },
+      {
+        "step": 4,
+        "kind": "tool",
+        "action": "query_dependency_health(dependency=ledger,service=payment-api)",
+        "verdict": "executed",
+        "observation": "O4:ok",
+        "new_facts": [
+          "dependency_health"
+        ],
+        "progress": true,
+        "note": "区分 ledger 本身故障与调用方问题",
+        "tool_calls": 4,
+        "tokens": 11500,
+        "wall_ms": 10300
+      }
+    ]
+  },
+  {
+    "name": "model_timeout",
+    "description": "模型调用连续两次超时，超过重试次数后停止",
+    "status": "stopped_model_error",
+    "reason": "model_timeout",
+    "steps": 1,
+    "tool_calls": 1,
+    "tokens": 2100,
+    "wall_ms": 6400,
+    "observations": [
+      "O1:ok"
+    ],
+    "facts": [
+      "error_by_instance"
+    ],
+    "executed_tools": {
+      "query_service_metric": 1
+    },
+    "trace": [
+      {
+        "step": 1,
+        "kind": "tool",
+        "action": "query_service_metric(group_by=instance,metric=error_rate,service=payment-api)",
+        "verdict": "executed",
+        "observation": "O1:ok",
+        "new_facts": [
+          "error_by_instance"
+        ],
+        "progress": true,
+        "note": "先看错误是否集中在部分实例",
+        "tool_calls": 1,
+        "tokens": 2100,
+        "wall_ms": 2400
+      }
+    ]
+  }
+]

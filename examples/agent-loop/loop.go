@@ -142,6 +142,7 @@ const (
 	StatusNoProgress       = "stopped_no_progress"
 	StatusAcceptance       = "stopped_acceptance"
 	StatusModelError       = "stopped_model_error"
+	StatusCancelled        = "cancelled"
 )
 
 // Runtime owns the loop. ModelLatency is the simulated cost of one model call.
@@ -169,7 +170,20 @@ type run struct {
 	rejected   int
 }
 
-// Signature normalizes an action so repeats can be detected.
+// NormalizeArgs trims surrounding whitespace once. The same normalized
+// arguments are used for validation, policy, repeat detection and execution,
+// so two proposals count as the same action only if the tool would treat
+// them the same way. Case is preserved: log search here is case-sensitive.
+func NormalizeArgs(args map[string]string) map[string]string {
+	out := make(map[string]string, len(args))
+	for k, v := range args {
+		out[strings.TrimSpace(k)] = strings.TrimSpace(v)
+	}
+	return out
+}
+
+// Signature identifies an action for repeat detection: tool name plus
+// arguments sorted by name. Callers pass already-normalized arguments.
 func Signature(tool string, args map[string]string) string {
 	keys := make([]string, 0, len(args))
 	for k := range args {
@@ -178,7 +192,7 @@ func Signature(tool string, args map[string]string) string {
 	sort.Strings(keys)
 	parts := make([]string, 0, len(keys))
 	for _, k := range keys {
-		parts = append(parts, k+"="+strings.ToLower(strings.TrimSpace(args[k])))
+		parts = append(parts, k+"="+args[k])
 	}
 	return tool + "(" + strings.Join(parts, ",") + ")"
 }
@@ -193,7 +207,9 @@ func (r *Runtime) Run(ctx context.Context, task Task) Result {
 			return r.finish(s, StatusStoppedBudget, reason, nil, nil, "")
 		}
 		if err := ctx.Err(); err != nil {
-			return r.finish(s, StatusStoppedBudget, "cancelled", nil, nil, "")
+			// Cancellation is a caller decision, not a budget limit; the
+			// caller still receives every observation gathered so far.
+			return r.finish(s, StatusCancelled, "cancelled_by_caller", nil, nil, "")
 		}
 		// 2. The model proposes. Call failures are retried within budget.
 		r.Clock.Advance(r.ModelLatency)
@@ -253,6 +269,7 @@ func (r *Runtime) Run(ctx context.Context, task Task) Result {
 
 // step handles one tool proposal: validate, decide, execute, observe.
 func (r *Runtime) step(ctx context.Context, s *run, p Proposal) (Result, bool) {
+	p.Args = NormalizeArgs(p.Args)
 	sig := Signature(p.Tool, p.Args)
 	te := TraceEntry{Kind: "tool", Action: sig, Note: p.Note}
 	// System validation: registered tool, known args, required args, allowed values.
@@ -272,9 +289,18 @@ func (r *Runtime) step(ctx context.Context, s *run, p Proposal) (Result, bool) {
 		return Result{}, false
 	}
 	if spec.Effect == "write" {
+		evidence := s.okIDs()
+		if len(evidence) == 0 {
+			// An approver should never see a write request with nothing behind it.
+			o := s.add(Observation{Tool: p.Tool, Status: "denied", Class: "no_evidence_for_write",
+				Text: "写操作提议之前至少要有一条成功的观察作为依据"})
+			te.Verdict = "denied"
+			r.record(s, te, o, nil)
+			return Result{}, false
+		}
 		te.Verdict = "approval_required"
 		r.record(s, te, nil, nil)
-		pa := &PendingAction{Tool: p.Tool, Args: p.Args, Sig: sig, Evidence: s.okIDs()}
+		pa := &PendingAction{Tool: p.Tool, Args: p.Args, Sig: sig, Evidence: evidence}
 		return r.finish(s, StatusAwaitingApproval, "write_action_needs_human", nil, pa, ""), true
 	}
 	if prev, ok := s.executed[sig]; ok {
@@ -291,19 +317,22 @@ func (r *Runtime) step(ctx context.Context, s *run, p Proposal) (Result, bool) {
 		r.record(s, te, o, nil)
 		return Result{}, false
 	}
-	// Execute, retrying transient failures inside the same budget.
+	// Execute, retrying transient failures inside the same budget. Every
+	// attempt, including retries, re-checks the per-tool quota, the total
+	// tool-call budget and the worst-case wall time (a call may wait for its
+	// full timeout).
 	var out ToolResult
 	attempts := 0
 	for attempt := 0; ; attempt++ {
-		if s.toolCalls >= r.Budget.MaxToolCalls {
-			te.Verdict = "budget"
-			r.record(s, te, nil, nil)
-			return r.finish(s, StatusStoppedBudget, "tool_calls", nil, nil, ""), true
-		}
-		if r.Clock.Now().Sub(s.start)+spec.Latency > r.Budget.MaxWall {
-			te.Verdict = "budget"
-			r.record(s, te, nil, nil)
-			return r.finish(s, StatusStoppedBudget, "wall_time", nil, nil, ""), true
+		if reason := r.limitBeforeTool(s, p.Tool, spec); reason != "" {
+			if attempt == 0 {
+				te.Verdict = "budget"
+				r.record(s, te, nil, nil)
+				return r.finish(s, StatusStoppedBudget, reason, nil, nil, ""), true
+			}
+			// A retry would exceed a limit: keep the failed result, say why.
+			out.Text += "；未重试：" + reason
+			break
 		}
 		s.toolCalls++
 		s.perTool[p.Tool]++
@@ -375,6 +404,24 @@ func (r *Runtime) limitBeforeModel(s *run) string {
 	case s.tokens+s.lastTokens > r.Budget.MaxTokens:
 		return "token_budget" // projected from the previous call's usage
 	case r.Clock.Now().Sub(s.start)+r.ModelLatency > r.Budget.MaxWall:
+		return "wall_time"
+	}
+	return ""
+}
+
+// limitBeforeTool is checked before every tool attempt, retries included.
+func (r *Runtime) limitBeforeTool(s *run, tool string, spec *ToolSpec) string {
+	if q, ok := r.Budget.ToolQuota[tool]; ok && s.perTool[tool] >= q {
+		return "tool_quota"
+	}
+	if s.toolCalls >= r.Budget.MaxToolCalls {
+		return "tool_calls"
+	}
+	worst := spec.Latency
+	if spec.Timeout > worst {
+		worst = spec.Timeout
+	}
+	if r.Clock.Now().Sub(s.start)+worst > r.Budget.MaxWall {
 		return "wall_time"
 	}
 	return ""

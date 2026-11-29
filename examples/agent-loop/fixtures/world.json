@@ -27,7 +27,9 @@
       "latency_ms": 1200, "timeout_ms": 5000,
       "results": [
         {"match": {"pattern": "ledger timeout"},
-         "text": "抽样 200 条错误日志中 37 条为 ledger 调用超时，均来自 pay-7、pay-9", "facts": ["log_pattern"]}
+         "text": "抽样 200 条错误日志中 37 条为 ledger 调用超时，均来自 pay-7、pay-9", "facts": ["log_pattern"]},
+        {"match": {"pattern": "PAY-504"},
+         "text": "错误码 PAY-504 的日志同样集中在 pay-7、pay-9，与 ledger 超时为同一批请求", "facts": ["log_pattern"]}
       ]
     },
     "query_dependency_health": {

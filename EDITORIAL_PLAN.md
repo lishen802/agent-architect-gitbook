@@ -89,7 +89,7 @@
 
 ## 第 10 章写作记录
 
-2026 年 11 月 29 日按提纲完成智能体执行循环与控制机制章正文初稿，以告警助手的动态调查环节贯穿全章：按“下一步是否依赖中间结果”选择进入循环的环节，一轮七步（检查上限、组装上下文、模型提议、系统校验、策略裁决、执行只读工具、写入观察），三种提议类型，交替推进与先计划后执行的取舍，依据外部信号的反思，分项预算与 Token 预估，以新增事实判断进展与重复检测，模型声称完成与四项系统验收的区分，四类人工关口，按来源分类的错误恢复，回放脚本测试与轨迹，以及控制点与十二项一页方案的对应。新增三张插图（[构建源文件](assets/build-ch10-figures.py)）和 [`examples/agent-loop`](examples/agent-loop/README.md) 配套示例（Go 标准库，九个回放场景，24 项测试）。外部事实依据 ReAct、ReWOO、Reflexion 与 Huang 等人关于自我纠正的论文，Anthropic 的 Building effective agents，Claude 工具调用文档，OpenAI Agents SDK 运行文档与 0.26.0 源码，LangGraph Graph API 文档和 OWASP LLM06:2025，均于当日核对；工具返回、Token、耗时与预算数字为教学构造，未进行在线模型评测。
+2026 年 11 月 29 日按提纲完成智能体执行循环与控制机制章正文初稿，以告警助手的动态调查环节贯穿全章：按“下一步是否依赖中间结果”选择进入循环的环节，一轮七步（检查上限、组装上下文、模型提议、系统校验、策略裁决、执行只读工具、写入观察），三种提议类型，交替推进与先计划后执行的取舍，依据外部信号的反思，分项预算与 Token 预估，以新增事实判断进展与重复检测，模型声称完成与四项系统验收的区分，四类人工关口，按来源分类的错误恢复，回放脚本测试与轨迹，以及控制点与十二项一页方案的对应。新增三张插图（[构建源文件](assets/build-ch10-figures.py)）和 [`examples/agent-loop`](examples/agent-loop/README.md) 配套示例（Go 标准库，九个回放场景，39 项测试）。外部事实依据 ReAct、ReWOO、Reflexion 与 Huang 等人关于自我纠正的论文，Anthropic 的 Building effective agents，Claude 工具调用文档，OpenAI Agents SDK 运行文档与 0.26.0 源码，LangGraph Graph API 文档和 OWASP LLM06:2025，均于当日核对；工具返回、Token、耗时与预算数字为教学构造，未进行在线模型评测。
 
 ## 第 9 章写作记录
 

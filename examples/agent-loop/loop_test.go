@@ -270,11 +270,41 @@ func TestRepeatedQueryIsNotReexecutedAndStopsWithoutProgress(t *testing.T) {
 	}
 }
 
-func TestSignatureNormalizesArgumentOrderCaseAndSpace(t *testing.T) {
-	a := Signature("search_service_logs", map[string]string{"service": "payment-api", "pattern": "Ledger Timeout "})
-	b := Signature("search_service_logs", map[string]string{"pattern": "ledger timeout", "service": "payment-api"})
+func TestSignatureNormalizesOrderAndSpaceButKeepsCase(t *testing.T) {
+	a := Signature("search_service_logs", NormalizeArgs(map[string]string{"service": "payment-api", "pattern": " ledger timeout "}))
+	b := Signature("search_service_logs", NormalizeArgs(map[string]string{"pattern": "ledger timeout", "service": "payment-api"}))
+	c := Signature("search_service_logs", NormalizeArgs(map[string]string{"pattern": "Ledger Timeout", "service": "payment-api"}))
 	if a != b {
 		t.Fatalf("%s != %s", a, b)
+	}
+	if a == c {
+		t.Fatal("case-sensitive search must not be folded")
+	}
+}
+
+func TestDifferentCaseIsExecutedAsADifferentQuery(t *testing.T) {
+	// The log search is case-sensitive: "Ledger Timeout" finds nothing,
+	// "ledger timeout" finds the pattern. The second must not be blocked.
+	h := newHarness(t, []ScriptedStep{
+		tool("search_service_logs", 500, "pattern", "Ledger Timeout"),
+		tool("search_service_logs", 500, "pattern", "ledger timeout"),
+	}, nil, nil)
+	r := h.run()
+	if obsByID(r, "O1").Status != "empty" || obsByID(r, "O2").Status != "ok" || h.executed["search_service_logs"] != 2 {
+		t.Fatalf("obs %v executed %v", r.Observations, h.executed)
+	}
+}
+
+func TestTrimmedArgsAreUsedForBothRepeatCheckAndExecution(t *testing.T) {
+	h := newHarness(t, []ScriptedStep{
+		tool("search_service_logs", 500, "pattern", "  ledger timeout "),
+		tool("search_service_logs", 500, "pattern", "ledger timeout"),
+	}, nil, nil)
+	r := h.run()
+	// The padded pattern executes with trimmed args (so the fixture matches),
+	// and the second proposal is the same action.
+	if obsByID(r, "O1").Status != "ok" || obsByID(r, "O2").Status != "repeat" || h.executed["search_service_logs"] != 1 {
+		t.Fatalf("obs %v executed %v", r.Observations, h.executed)
 	}
 }
 
@@ -351,13 +381,174 @@ func TestMaxToolCallsStopsBeforeExecution(t *testing.T) {
 	}
 }
 
-func TestWallTimeStopsBeforeSlowToolCall(t *testing.T) {
-	// 2s + 0.4s + 2s + 0.2s + 2s = 6.6s spent; logs need 1.2s more, limit is 7.5s.
-	h := newHarness(t, []ScriptedStep{metric, releases, logs}, nil, func(b *Budget) { b.MaxWall = 7500 * time.Millisecond })
+func TestWallTimeReservesWorstCaseTimeout(t *testing.T) {
+	// Spent 2s + 0.4s + 2s = 4.4s before the release query. Its latency is
+	// only 0.2s, but it may wait for its 5s timeout: 9.4s > 8s, so refuse.
+	h := newHarness(t, []ScriptedStep{metric, releases, ledger, goodEnd},
+		map[string][]string{"list_service_releases": {"timeout"}}, func(b *Budget) { b.MaxWall = 8 * time.Second })
 	r := h.run()
-	if r.Status != StatusStoppedBudget || r.Reason != "wall_time" || h.executed["search_service_logs"] != 0 {
-		t.Fatalf("got %s/%s wall=%d", r.Status, r.Reason, r.WallMS)
+	if r.Status != StatusStoppedBudget || r.Reason != "wall_time" || h.executed["list_service_releases"] != 0 {
+		t.Fatalf("got %s/%s wall=%d executed=%v", r.Status, r.Reason, r.WallMS, h.executed)
 	}
+	if r.WallMS > 8000 {
+		t.Fatalf("wall %d exceeds the 8s cap", r.WallMS)
+	}
+}
+
+func TestRetryIsSkippedWhenWorstCaseWouldExceedWallTime(t *testing.T) {
+	// metric 2.4s, model 4.4s, logs time out: 4.4 + 5 = 9.4s. A retry would
+	// need up to 5s more (14.4s > 12s), so the error is kept without retry.
+	h := newHarness(t, []ScriptedStep{metric, logs},
+		map[string][]string{"search_service_logs": {"timeout", ""}}, func(b *Budget) { b.MaxWall = 12 * time.Second })
+	r := h.run()
+	o := obsByID(r, "O2")
+	if o.Status != "error" || !strings.Contains(o.Text, "未重试：wall_time") || h.executed["search_service_logs"] != 1 {
+		t.Fatalf("O2 %+v executed %v", o, h.executed)
+	}
+	if r.WallMS > 12000 {
+		t.Fatalf("wall %d exceeds cap", r.WallMS)
+	}
+}
+
+func TestTimeIsCheckedBeforeModelCall(t *testing.T) {
+	// The first call ends at 2s; another 2s call would pass the 3s cap.
+	h := newHarness(t, []ScriptedStep{finish(500), goodEnd}, nil, func(b *Budget) { b.MaxWall = 3 * time.Second })
+	r := h.run()
+	if r.Status != StatusStoppedBudget || r.Reason != "wall_time" || len(h.model.Views) != 1 {
+		t.Fatalf("got %s/%s views=%d", r.Status, r.Reason, len(h.model.Views))
+	}
+}
+
+func TestRetryRespectsPerToolQuota(t *testing.T) {
+	// Quota 2: the first search is empty, the second times out. A retry would
+	// be a third execution, so it is skipped and the error is recorded.
+	h := newHarness(t, []ScriptedStep{
+		tool("search_service_logs", 500, "pattern", "oom"),
+		tool("search_service_logs", 500, "pattern", "ledger timeout"),
+	}, map[string][]string{"search_service_logs": {"", "timeout"}}, nil)
+	r := h.run()
+	o := obsByID(r, "O2")
+	if h.executed["search_service_logs"] != 2 || o.Status != "error" || !strings.Contains(o.Text, "未重试：tool_quota") {
+		t.Fatalf("executed %v O2 %+v", h.executed, o)
+	}
+}
+
+func TestRetryRespectsTotalToolCalls(t *testing.T) {
+	h := newHarness(t, []ScriptedStep{metric, logs},
+		map[string][]string{"search_service_logs": {"timeout"}}, func(b *Budget) { b.MaxToolCalls = 2 })
+	r := h.run()
+	if r.ToolCalls != 2 || !strings.Contains(obsByID(r, "O2").Text, "未重试：tool_calls") {
+		t.Fatalf("calls=%d O2 %+v", r.ToolCalls, obsByID(r, "O2"))
+	}
+}
+
+func TestClaimWithoutEvidenceIsRejected(t *testing.T) {
+	h := newHarness(t, []ScriptedStep{metric, releases, ledger,
+		finish(1000, Claim{"finding", "错误集中在灰度实例", nil}, Claim{"ruled_out", "ledger 正常", []string{"O3"}}),
+		goodEnd,
+	}, nil, nil)
+	r := h.run()
+	if o := obsByID(r, "O4"); o.Status != "rejected" || !strings.Contains(o.Text, "claim 1 没有证据") {
+		t.Fatalf("O4 %+v", o)
+	}
+}
+
+func TestIllegalClaimKindIsRejected(t *testing.T) {
+	h := newHarness(t, []ScriptedStep{metric, releases, ledger,
+		finish(1000, Claim{"finding", "错误集中在灰度实例", []string{"O1", "O2"}},
+			Claim{"root_cause", "就是连接池", []string{"O3"}}),
+		goodEnd,
+	}, nil, nil)
+	r := h.run()
+	if o := obsByID(r, "O4"); o.Status != "rejected" || !strings.Contains(o.Text, "claim 2 kind 无效") {
+		t.Fatalf("O4 %+v", o)
+	}
+}
+
+func TestKnownFactFromNewQueryIsNotProgress(t *testing.T) {
+	h := newHarness(t, []ScriptedStep{logs, tool("search_service_logs", 500, "pattern", "PAY-504")}, nil, nil)
+	r := h.run()
+	if obsByID(r, "O2").Status != "ok" || len(obsByID(r, "O2").Facts) == 0 {
+		t.Fatal("second query should succeed and report a fact")
+	}
+	if r.Trace[1].Progress || len(r.Trace[1].NewFacts) != 0 {
+		t.Fatalf("known fact counted as progress: %+v", r.Trace[1])
+	}
+}
+
+func TestSameEmptyQueryIsARepeatAndNotExecuted(t *testing.T) {
+	oom := tool("search_service_logs", 500, "pattern", "oom")
+	h := newHarness(t, []ScriptedStep{oom, oom}, nil, nil)
+	r := h.run()
+	if obsByID(r, "O2").Status != "repeat" || h.executed["search_service_logs"] != 1 {
+		t.Fatalf("obs %v executed %v", r.Observations, h.executed)
+	}
+}
+
+func TestTwoEmptiesAndARejectedFinishStopOnStepThree(t *testing.T) {
+	h := newHarness(t, []ScriptedStep{
+		tool("search_service_logs", 500, "pattern", "oom"),
+		tool("get_release_diff", 500, "from", "v1.8.1", "to", "v1.8.2"),
+		finish(500, Claim{"finding", "没有发现", []string{"O1"}}),
+	}, nil, nil)
+	r := h.run()
+	if r.Status != StatusNoProgress || r.Steps != 3 {
+		t.Fatalf("got %s steps=%d", r.Status, r.Steps)
+	}
+}
+
+func TestPendingEvidenceExcludesFailedObservations(t *testing.T) {
+	rollback := tool("rollback_canary", 900, "version", "v1.8.3")
+	h := newHarness(t, []ScriptedStep{metric, logs, releases, rollback},
+		map[string][]string{"search_service_logs": {"timeout", "timeout"}}, nil)
+	r := h.run()
+	if r.Pending == nil || strings.Join(r.Pending.Evidence, ",") != "O1,O3" {
+		t.Fatalf("pending %+v", r.Pending)
+	}
+}
+
+func TestWriteProposalWithoutAnyEvidenceIsDenied(t *testing.T) {
+	rollback := tool("rollback_canary", 900, "version", "v1.8.3")
+	h := newHarness(t, []ScriptedStep{rollback, metric, rollback}, nil, nil)
+	r := h.run()
+	if o := obsByID(r, "O1"); o.Status != "denied" || o.Class != "no_evidence_for_write" {
+		t.Fatalf("O1 %+v", o)
+	}
+	if r.Status != StatusAwaitingApproval || strings.Join(r.Pending.Evidence, ",") != "O2" || h.executed["rollback_canary"] != 0 {
+		t.Fatalf("got %s pending %+v", r.Status, r.Pending)
+	}
+}
+
+func TestNonConsecutiveModelTimeoutsDoNotStop(t *testing.T) {
+	h := newHarness(t, []ScriptedStep{{Error: "timeout"}, metric, {Error: "timeout"}, releases, ledger, goodEnd}, nil, nil)
+	if r := h.run(); r.Status != StatusCompleted || r.Steps != 4 {
+		t.Fatalf("got %s steps=%d", r.Status, r.Steps)
+	}
+}
+
+func TestCancellationHasItsOwnStatusAndHandsOverObservations(t *testing.T) {
+	h := newHarness(t, []ScriptedStep{metric, releases}, nil, nil)
+	ctx, cancel := context.WithCancel(context.Background())
+	h.rt.Model = cancelAfter{h.model, 1, cancel}
+	r := h.rt.Run(ctx, h.task)
+	if r.Status != StatusCancelled || r.Reason != "cancelled_by_caller" || len(r.Observations) != 1 {
+		t.Fatalf("got %s/%s obs=%d", r.Status, r.Reason, len(r.Observations))
+	}
+}
+
+// cancelAfter cancels the context once the wrapped model has served n calls.
+type cancelAfter struct {
+	m      *ScriptedModel
+	n      int
+	cancel context.CancelFunc
+}
+
+func (c cancelAfter) Propose(ctx context.Context, v View) (Proposal, error) {
+	p, err := c.m.Propose(ctx, v)
+	if len(c.m.Views) >= c.n {
+		c.cancel()
+	}
+	return p, err
 }
 
 // --- 轨迹与模型视图 ---

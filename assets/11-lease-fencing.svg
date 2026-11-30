@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="900" viewBox="0 0 1000 900" role="img" aria-labelledby="t d">
+<title id="t">图 11-3 租约过期与令牌栅栏</title><desc id="d">四条竖线自左向右是 w1 执行器、任务存储、w2 执行器、事故记录，时间自上而下。10:02:00 w1 领取任务，得到令牌 1，租约到 10:02:30。w1 随后停顿，租约按存储的时钟到期。10:02:32 w2 接手，得到令牌 2，写入观察，并带令牌 2 写事故摘要，均被接受。10:02:40 w1 醒来，带令牌 1 写观察，被任务存储拒绝；带令牌 1 写事故摘要，事故记录已经见过令牌 2，也拒绝。若事故记录不检查令牌，w1 的旧摘要会覆盖 w2 的新摘要。</desc>
+<defs><filter id="sh" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="1.5" stdDeviation="2" flood-color="#0f172a" flood-opacity="0.08"/></filter><marker id="ah-main" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0.8 L9.5,5 L0,9.2 z" fill="#334155"/></marker><marker id="ah-flow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0.8 L9.5,5 L0,9.2 z" fill="#64748b"/></marker><marker id="ah-loop" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0.8 L9.5,5 L0,9.2 z" fill="#64748b"/></marker><marker id="ah-fail" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0.8 L9.5,5 L0,9.2 z" fill="#dc2626"/></marker><marker id="ah-ok" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0.8 L9.5,5 L0,9.2 z" fill="#0f766e"/></marker><marker id="ah-model" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0.8 L9.5,5 L0,9.2 z" fill="#d97706"/></marker></defs>
+<rect x="0.5" y="0.5" width="999" height="899" rx="18" fill="#f8fafc" stroke="#e2e8f0"/>
+<text x="36.0" y="44.0" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="18" font-weight="600" fill="#475569" text-anchor="start">图 11-3｜租约过期与令牌栅栏：旧持有者醒来后，靠写入方核对令牌挡住它</text>
+<rect x="145.0" y="90" width="170" height="48" rx="12" fill="#eaf2ff" stroke="#60a5fa" stroke-width="1.5"/>
+<text x="230.0" y="120.0" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="17" font-weight="600" fill="#1e293b" text-anchor="middle">w1 执行器</text>
+<rect x="375.0" y="90" width="170" height="48" rx="12" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="460.0" y="120.0" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="17" font-weight="600" fill="#1e293b" text-anchor="middle">任务存储</text>
+<rect x="605.0" y="90" width="170" height="48" rx="12" fill="#eaf2ff" stroke="#60a5fa" stroke-width="1.5"/>
+<text x="690.0" y="120.0" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="17" font-weight="600" fill="#1e293b" text-anchor="middle">w2 执行器</text>
+<rect x="785.0" y="90" width="190" height="48" rx="12" fill="#e6f7f4" stroke="#2dd4bf" stroke-width="1.5"/>
+<text x="880.0" y="120.0" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="17" font-weight="600" fill="#1e293b" text-anchor="middle">事故记录（下游）</text>
+<path d="M230,142 L230,760" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="4 5"/>
+<path d="M460,142 L460,760" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="4 5"/>
+<path d="M690,142 L690,760" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="4 5"/>
+<path d="M880,142 L880,760" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="4 5"/>
+<text x="36.0" y="120.0" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="17" font-weight="600" fill="#475569" text-anchor="start">时间</text>
+<text x="36.0" y="186.0" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="17" font-weight="normal" fill="#475569" text-anchor="start">10:02:00</text>
+<path d="M236.0,180.0 L452.0,180.0" stroke="#334155" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-main)"/>
+<rect x="286.3" y="149.8" width="117.3" height="24.6" rx="12.2" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+<text x="345.0" y="166.0" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="17" font-weight="normal" fill="#475569" text-anchor="middle">领取：令牌 1</text>
+<rect x="466.0" y="193.8" width="149.3" height="24.6" rx="12.2" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+<text x="474.0" y="210.0" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="17" font-weight="normal" fill="#475569" text-anchor="start">租约到 10:02:30</text>
+<rect x="160" y="236" width="140" height="290" rx="12" fill="#fef2f2" stroke="#f87171" stroke-width="1.5" filter="url(#sh)"/>
+<text x="230.0" y="358.8" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="18" font-weight="600" fill="#1e293b" text-anchor="middle">停顿</text>
+<text x="230.0" y="388.6" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="17" font-weight="normal" fill="#475569" text-anchor="middle">GC、网络</text>
+<text x="230.0" y="414.1" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="17" font-weight="normal" fill="#475569" text-anchor="middle">或虚拟机迁移</text>
+<text x="36.0" y="306.0" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="17" font-weight="normal" fill="#475569" text-anchor="start">10:02:30</text>
+<rect x="358.5" y="289.9" width="203.0" height="24.6" rx="12.2" fill="#fef2f2" stroke="#f87171" stroke-width="1"/>
+<text x="460.0" y="306.0" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="17" font-weight="normal" fill="#b91c1c" text-anchor="middle">租约到期（存储的时钟）</text>
+<text x="36.0" y="376.0" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="17" font-weight="normal" fill="#475569" text-anchor="start">10:02:32</text>
+<path d="M684.0,370.0 L468.0,370.0" stroke="#334155" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-main)"/>
+<rect x="516.3" y="339.9" width="117.3" height="24.6" rx="12.2" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+<text x="575.0" y="356.0" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="17" font-weight="normal" fill="#475569" text-anchor="middle">接手：令牌 2</text>
+<text x="36.0" y="436.0" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="17" font-weight="normal" fill="#475569" text-anchor="start">10:02:34</text>
+<path d="M684.0,430.0 L468.0,430.0" stroke="#0f766e" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-ok)"/>
+<rect x="499.3" y="399.9" width="151.3" height="24.6" rx="12.2" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+<text x="575.0" y="416.0" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="17" font-weight="normal" fill="#0f766e" text-anchor="middle">写观察（令牌 2）</text>
+<text x="36.0" y="496.0" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="17" font-weight="normal" fill="#475569" text-anchor="start">10:02:35</text>
+<path d="M696.0,490.0 L872.0,490.0" stroke="#0f766e" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-ok)"/>
+<rect x="709.3" y="459.9" width="151.3" height="24.6" rx="12.2" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+<text x="785.0" y="476.0" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="17" font-weight="normal" fill="#0f766e" text-anchor="middle">写摘要（令牌 2）</text>
+<text x="36.0" y="586.0" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="17" font-weight="normal" fill="#475569" text-anchor="start">10:02:40</text>
+<path d="M236.0,580.0 L452.0,580.0" stroke="#334155" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-main)"/>
+<rect x="269.3" y="549.9" width="151.3" height="24.6" rx="12.2" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+<text x="345.0" y="566.0" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="17" font-weight="normal" fill="#475569" text-anchor="middle">写观察（令牌 1）</text>
+<path d="M454.0,624.0 L238.0,624.0" stroke="#dc2626" stroke-width="2.0" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="7 5" marker-end="url(#ah-fail)"/>
+<rect x="269.0" y="593.9" width="152.0" height="24.6" rx="12.2" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+<text x="345.0" y="610.0" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="17" font-weight="normal" fill="#dc2626" text-anchor="middle">拒绝：令牌已过时</text>
+<text x="36.0" y="686.0" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="17" font-weight="normal" fill="#475569" text-anchor="start">10:02:41</text>
+<path d="M236.0,680.0 L872.0,680.0" stroke="#334155" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-main)"/>
+<rect x="479.3" y="649.9" width="151.3" height="24.6" rx="12.2" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+<text x="555.0" y="666.0" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="17" font-weight="normal" fill="#475569" text-anchor="middle">写摘要（令牌 1）</text>
+<path d="M874.0,724.0 L238.0,724.0" stroke="#dc2626" stroke-width="2.0" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="7 5" marker-end="url(#ah-fail)"/>
+<rect x="462.3" y="693.9" width="185.3" height="24.6" rx="12.2" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+<text x="555.0" y="710.0" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="17" font-weight="normal" fill="#dc2626" text-anchor="middle">拒绝：已接受过令牌 2</text>
+<text x="36.0" y="800.0" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="17" font-weight="normal" fill="#475569" text-anchor="start">令牌由存储在每次领取时加一。只有写入方核对令牌，旧持有者才会被挡住；</text>
+<text x="36.0" y="826.0" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="17" font-weight="normal" fill="#475569" text-anchor="start">不检查令牌的事故记录会接受 w1 的写入，旧摘要覆盖新摘要（示例 stale_owner_fenced）。</text>
+<rect x="36" y="853" width="22" height="16" rx="4" fill="#eaf2ff" stroke="#60a5fa" stroke-width="1.5"/>
+<text x="66.0" y="866.0" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="17" font-weight="normal" fill="#475569" text-anchor="start">代码校验与策略</text>
+<rect x="205.0" y="853" width="22" height="16" rx="4" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="235.0" y="866.0" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="17" font-weight="normal" fill="#475569" text-anchor="start">状态与存储</text>
+<rect x="340.0" y="853" width="22" height="16" rx="4" fill="#e6f7f4" stroke="#2dd4bf" stroke-width="1.5"/>
+<text x="370.0" y="866.0" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="17" font-weight="normal" fill="#475569" text-anchor="start">外部能力与结果</text>
+<rect x="509.0" y="853" width="22" height="16" rx="4" fill="#fef2f2" stroke="#f87171" stroke-width="1.5"/>
+<text x="539.0" y="866.0" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="17" font-weight="normal" fill="#475569" text-anchor="start">风险与失败</text>
+<path d="M644.0,861 L674.0,861" stroke="#334155" stroke-width="2.5" marker-end="url(#ah-main)"/>
+<text x="684.0" y="866.0" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="17" font-weight="normal" fill="#475569" text-anchor="start">请求</text>
+<path d="M738.0,861 L768.0,861" stroke="#0f766e" stroke-width="2.5" marker-end="url(#ah-ok)"/>
+<text x="778.0" y="866.0" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="17" font-weight="normal" fill="#475569" text-anchor="start">被接受</text>
+<path d="M849.0,861 L879.0,861" stroke="#dc2626" stroke-width="2.0" stroke-dasharray="7 5" marker-end="url(#ah-fail)"/>
+<text x="889.0" y="866.0" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="17" font-weight="normal" fill="#475569" text-anchor="start">被拒绝</text>
+</svg>

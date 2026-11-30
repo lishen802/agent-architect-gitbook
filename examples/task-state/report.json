@@ -1,0 +1,1218 @@
+{
+  "note": "teaching scenarios; tools, tenants and timings are constructed, no model or network is used",
+  "scenarios": [
+    {
+      "name": "duplicate_delivery",
+      "description": "告警网关重发同一告警，两个执行器同时收到",
+      "log": [
+        "10:02:00 gateway submit alert:payment-api:HighErrorRate:2026-11-30T10:02 -> task-1 created=true",
+        "10:02:00 gateway resubmit same key -> task-1 created=false",
+        "10:02:00 w1 claim -> ok token=1",
+        "10:02:00 w2 claim -> lease_held",
+        "10:02:00 w1 finished 3 reads and completed the task",
+        "10:02:00 late redelivery -> task-1 created=false status=completed"
+      ],
+      "tasks": [
+        {
+          "tenant": "tenant-a",
+          "id": "task-1",
+          "status": "completed",
+          "version": 5,
+          "lease_owner": "",
+          "lease_token": 1,
+          "cancel_requested": false,
+          "facts": [
+            "dependency_health",
+            "deploy_scope",
+            "error_by_instance"
+          ],
+          "evidence": [
+            "O1 metric_by_instance ok",
+            "O2 deploy_history ok",
+            "O3 dependency_health ok"
+          ],
+          "pending": [],
+          "tool_calls": "3/10",
+          "outcome": "report accepted (acceptance per chapter 10)"
+        }
+      ],
+      "events": [
+        {
+          "seq": 1,
+          "tenant": "tenant-a",
+          "task_id": "task-1",
+          "version": 1,
+          "type": "submit",
+          "from": "",
+          "to": "queued",
+          "actor": "gateway",
+          "token": 0,
+          "detail": "alert:payment-api:HighErrorRate:2026-11-30T10:02",
+          "at": "10:02:00"
+        },
+        {
+          "seq": 2,
+          "tenant": "tenant-a",
+          "task_id": "task-1",
+          "version": 2,
+          "type": "claim",
+          "from": "queued",
+          "to": "running",
+          "actor": "w1",
+          "token": 1,
+          "at": "10:02:00"
+        },
+        {
+          "seq": 3,
+          "tenant": "tenant-a",
+          "task_id": "task-1",
+          "version": 3,
+          "type": "tool_started",
+          "from": "running",
+          "to": "waiting_tool",
+          "actor": "w1",
+          "token": 1,
+          "detail": "reserved 3 call(s), budget 3/10",
+          "at": "10:02:00"
+        },
+        {
+          "seq": 4,
+          "tenant": "tenant-a",
+          "task_id": "task-1",
+          "version": 4,
+          "type": "tool_finished",
+          "from": "waiting_tool",
+          "to": "running",
+          "actor": "w1",
+          "token": 1,
+          "detail": "O1=ok O2=ok O3=ok",
+          "at": "10:02:00"
+        },
+        {
+          "seq": 5,
+          "tenant": "tenant-a",
+          "task_id": "task-1",
+          "version": 5,
+          "type": "accept",
+          "from": "running",
+          "to": "completed",
+          "actor": "w1",
+          "token": 1,
+          "detail": "report accepted (acceptance per chapter 10)",
+          "at": "10:02:00"
+        }
+      ],
+      "checks": {
+        "second_claim": "lease_held",
+        "tasks_created": 1,
+        "tool_calls_executed": 3
+      }
+    },
+    {
+      "name": "lost_update",
+      "description": "执行器登记一次查询的同时，值班人员补充一条事实",
+      "log": [
+        "10:02:00 blind overwrite: both read v1, both wrote; pending=0 facts=[oncall_note]",
+        "10:02:00 w1 and on-call both read v2",
+        "10:02:00 w1 records a pending call, expect v2 -> ok",
+        "10:02:00 on-call adds a note, expect v2 -> version_conflict",
+        "10:02:00 on-call re-reads and applies the note again -> ok, now v4"
+      ],
+      "tasks": [
+        {
+          "tenant": "tenant-a",
+          "id": "task-1",
+          "status": "waiting_tool",
+          "version": 4,
+          "lease_owner": "w1",
+          "lease_token": 1,
+          "cancel_requested": false,
+          "facts": [
+            "oncall_note"
+          ],
+          "evidence": [],
+          "pending": [
+            "task-1/op-1 metric_by_instance"
+          ],
+          "tool_calls": "1/10"
+        }
+      ],
+      "events": [
+        {
+          "seq": 1,
+          "tenant": "tenant-a",
+          "task_id": "task-1",
+          "version": 1,
+          "type": "submit",
+          "from": "",
+          "to": "queued",
+          "actor": "gateway",
+          "token": 0,
+          "detail": "alert:payment-api:HighErrorRate:2026-11-30T10:02",
+          "at": "10:02:00"
+        },
+        {
+          "seq": 2,
+          "tenant": "tenant-a",
+          "task_id": "task-1",
+          "version": 2,
+          "type": "claim",
+          "from": "queued",
+          "to": "running",
+          "actor": "w1",
+          "token": 1,
+          "at": "10:02:00"
+        },
+        {
+          "seq": 3,
+          "tenant": "tenant-a",
+          "task_id": "task-1",
+          "version": 3,
+          "type": "tool_started",
+          "from": "running",
+          "to": "waiting_tool",
+          "actor": "w1",
+          "token": 1,
+          "detail": "metric_by_instance",
+          "at": "10:02:00"
+        },
+        {
+          "seq": 4,
+          "tenant": "tenant-a",
+          "task_id": "task-1",
+          "version": 4,
+          "type": "supplement",
+          "from": "waiting_tool",
+          "to": "waiting_tool",
+          "actor": "oncall",
+          "token": 0,
+          "detail": "oncall_note",
+          "at": "10:02:00"
+        }
+      ],
+      "checks": {
+        "blind_overwrite_pending": 0,
+        "cas_facts": [
+          "oncall_note"
+        ],
+        "cas_pending": 1,
+        "conflict": "version_conflict"
+      }
+    },
+    {
+      "name": "stale_owner_fenced",
+      "description": "执行器 w1 停顿超过租约，w2 接手；w1 醒来后继续写",
+      "log": [
+        "10:02:00 w1 claim token=1 lease until 10:02:30",
+        "10:02:00 w1 records task-1/op-1 and sends it",
+        "10:02:40 w1 paused 40s (GC, network, VM migration); lease expired by the store's clock",
+        "10:02:40 w2 reclaim -> ok token=2; pending task-1/op-1 is read-only, re-issue it",
+        "10:02:40 w2 writes observation and incident summary with token 2",
+        "10:02:40 w1 wakes and writes its result to the task store with token 1 -> fenced_stale_token",
+        "10:02:40 w1 writes incident summary with token 1: fenced board -> stale_fencing_token, unfenced board -> ok"
+      ],
+      "tasks": [
+        {
+          "tenant": "tenant-a",
+          "id": "task-1",
+          "status": "running",
+          "version": 5,
+          "lease_owner": "w2",
+          "lease_token": 2,
+          "cancel_requested": false,
+          "facts": [
+            "error_by_instance"
+          ],
+          "evidence": [
+            "O1 metric_by_instance ok"
+          ],
+          "pending": [],
+          "tool_calls": "1/10"
+        }
+      ],
+      "events": [
+        {
+          "seq": 1,
+          "tenant": "tenant-a",
+          "task_id": "task-1",
+          "version": 1,
+          "type": "submit",
+          "from": "",
+          "to": "queued",
+          "actor": "gateway",
+          "token": 0,
+          "detail": "alert:payment-api:HighErrorRate:2026-11-30T10:02",
+          "at": "10:02:00"
+        },
+        {
+          "seq": 2,
+          "tenant": "tenant-a",
+          "task_id": "task-1",
+          "version": 2,
+          "type": "claim",
+          "from": "queued",
+          "to": "running",
+          "actor": "w1",
+          "token": 1,
+          "at": "10:02:00"
+        },
+        {
+          "seq": 3,
+          "tenant": "tenant-a",
+          "task_id": "task-1",
+          "version": 3,
+          "type": "tool_started",
+          "from": "running",
+          "to": "waiting_tool",
+          "actor": "w1",
+          "token": 1,
+          "detail": "reserved 1 call(s), budget 1/10",
+          "at": "10:02:00"
+        },
+        {
+          "seq": 4,
+          "tenant": "tenant-a",
+          "task_id": "task-1",
+          "version": 4,
+          "type": "reclaim",
+          "from": "waiting_tool",
+          "to": "waiting_tool",
+          "actor": "w2",
+          "token": 2,
+          "detail": "lease of w1 expired",
+          "at": "10:02:40"
+        },
+        {
+          "seq": 5,
+          "tenant": "tenant-a",
+          "task_id": "task-1",
+          "version": 5,
+          "type": "tool_finished",
+          "from": "waiting_tool",
+          "to": "running",
+          "actor": "w2",
+          "token": 2,
+          "detail": "O1=ok",
+          "at": "10:02:40"
+        }
+      ],
+      "checks": {
+        "fenced_board_summary": "w2: errors concentrated on canary pay-7, pay-9",
+        "store_write_by_stale_owner": "fenced_stale_token",
+        "unfenced_board_summary": "w1: stale summary from before the pause"
+      }
+    },
+    {
+      "name": "parallel_reads",
+      "description": "一步内三项互不依赖的只读查询并行执行，上限 2",
+      "log": [
+        "10:02:00 finished [deploy_history dependency_health metric_by_instance], max in flight 2",
+        "10:02:00 observations in proposal order: [O1 metric_by_instance error O2 deploy_history ok O3 dependency_health ok]"
+      ],
+      "tasks": [
+        {
+          "tenant": "tenant-a",
+          "id": "task-1",
+          "status": "running",
+          "version": 4,
+          "lease_owner": "w1",
+          "lease_token": 1,
+          "cancel_requested": false,
+          "facts": [
+            "dependency_health",
+            "deploy_scope"
+          ],
+          "evidence": [
+            "O1 metric_by_instance error",
+            "O2 deploy_history ok",
+            "O3 dependency_health ok"
+          ],
+          "pending": [],
+          "tool_calls": "3/10"
+        }
+      ],
+      "events": [
+        {
+          "seq": 1,
+          "tenant": "tenant-a",
+          "task_id": "task-1",
+          "version": 1,
+          "type": "submit",
+          "from": "",
+          "to": "queued",
+          "actor": "gateway",
+          "token": 0,
+          "detail": "alert:payment-api:HighErrorRate:2026-11-30T10:02",
+          "at": "10:02:00"
+        },
+        {
+          "seq": 2,
+          "tenant": "tenant-a",
+          "task_id": "task-1",
+          "version": 2,
+          "type": "claim",
+          "from": "queued",
+          "to": "running",
+          "actor": "w1",
+          "token": 1,
+          "at": "10:02:00"
+        },
+        {
+          "seq": 3,
+          "tenant": "tenant-a",
+          "task_id": "task-1",
+          "version": 3,
+          "type": "tool_started",
+          "from": "running",
+          "to": "waiting_tool",
+          "actor": "w1",
+          "token": 1,
+          "detail": "reserved 3 call(s), budget 3/10",
+          "at": "10:02:00"
+        },
+        {
+          "seq": 4,
+          "tenant": "tenant-a",
+          "task_id": "task-1",
+          "version": 4,
+          "type": "tool_finished",
+          "from": "waiting_tool",
+          "to": "running",
+          "actor": "w1",
+          "token": 1,
+          "detail": "O1=error O2=ok O3=ok",
+          "at": "10:02:00"
+        }
+      ],
+      "checks": {
+        "finish_order": [
+          "deploy_history",
+          "dependency_health",
+          "metric_by_instance"
+        ],
+        "max_inflight": 2
+      }
+    },
+    {
+      "name": "cancel_during_reads",
+      "description": "并行查询进行中，值班人员取消任务",
+      "log": [
+        "10:02:00 deploy_history returned; metric_by_instance and dependency_health in flight",
+        "10:02:03 on-call cancel request -> ok (task is held by w1, so only the flag is set)",
+        "10:02:10 w1 heartbeat sees cancel_requested=true, cancels the step's context",
+        "10:02:10 w1 records results and acknowledges cancel -> ok",
+        "10:02:10 a late result arriving after cancel is refused -> not_held"
+      ],
+      "tasks": [
+        {
+          "tenant": "tenant-a",
+          "id": "task-1",
+          "status": "cancelled",
+          "version": 6,
+          "lease_owner": "",
+          "lease_token": 1,
+          "cancel_requested": true,
+          "facts": [
+            "deploy_scope"
+          ],
+          "evidence": [
+            "O1 metric_by_instance aborted",
+            "O2 deploy_history ok",
+            "O3 dependency_health aborted"
+          ],
+          "pending": [],
+          "tool_calls": "3/10",
+          "outcome": "cancelled: alert resolved; completed reads kept as observations; in-flight reads aborted"
+        }
+      ],
+      "events": [
+        {
+          "seq": 1,
+          "tenant": "tenant-a",
+          "task_id": "task-1",
+          "version": 1,
+          "type": "submit",
+          "from": "",
+          "to": "queued",
+          "actor": "gateway",
+          "token": 0,
+          "detail": "alert:payment-api:HighErrorRate:2026-11-30T10:02",
+          "at": "10:02:00"
+        },
+        {
+          "seq": 2,
+          "tenant": "tenant-a",
+          "task_id": "task-1",
+          "version": 2,
+          "type": "claim",
+          "from": "queued",
+          "to": "running",
+          "actor": "w1",
+          "token": 1,
+          "at": "10:02:00"
+        },
+        {
+          "seq": 3,
+          "tenant": "tenant-a",
+          "task_id": "task-1",
+          "version": 3,
+          "type": "tool_started",
+          "from": "running",
+          "to": "waiting_tool",
+          "actor": "w1",
+          "token": 1,
+          "detail": "reserved 3 call(s), budget 3/10",
+          "at": "10:02:00"
+        },
+        {
+          "seq": 4,
+          "tenant": "tenant-a",
+          "task_id": "task-1",
+          "version": 4,
+          "type": "cancel_request",
+          "from": "waiting_tool",
+          "to": "waiting_tool",
+          "actor": "oncall",
+          "token": 0,
+          "detail": "alert resolved",
+          "at": "10:02:03"
+        },
+        {
+          "seq": 5,
+          "tenant": "tenant-a",
+          "task_id": "task-1",
+          "version": 5,
+          "type": "tool_finished",
+          "from": "waiting_tool",
+          "to": "running",
+          "actor": "w1",
+          "token": 1,
+          "detail": "O1=aborted O2=ok O3=aborted",
+          "at": "10:02:10"
+        },
+        {
+          "seq": 6,
+          "tenant": "tenant-a",
+          "task_id": "task-1",
+          "version": 6,
+          "type": "cancel_ack",
+          "from": "running",
+          "to": "cancelled",
+          "actor": "w1",
+          "token": 1,
+          "detail": "completed reads kept as observations; in-flight reads aborted",
+          "at": "10:02:10"
+        }
+      ],
+      "checks": {
+        "goroutines_left": 0,
+        "late_write": "not_held"
+      }
+    },
+    {
+      "name": "cancel_before_submit",
+      "description": "批准后、提交回滚前收到取消",
+      "log": [
+        "10:02:00 w1 gathered O1-O3 and parked the task for approval; lease released",
+        "10:02:00 on-call lead approves; task back to queued with the approved action and its op ID",
+        "10:02:00 w2 claims the approved task token=2",
+        "10:02:00 cancel request arrives while w2 prepares the rollback",
+        "10:02:00 w2 safe point before send -> cancel_requested"
+      ],
+      "tasks": [
+        {
+          "tenant": "tenant-a",
+          "id": "task-1",
+          "status": "cancelled",
+          "version": 9,
+          "lease_owner": "",
+          "lease_token": 2,
+          "cancel_requested": true,
+          "facts": [
+            "dependency_health",
+            "deploy_scope",
+            "error_by_instance"
+          ],
+          "evidence": [
+            "O1 metric_by_instance ok",
+            "O2 deploy_history ok",
+            "O3 dependency_health ok"
+          ],
+          "pending": [],
+          "tool_calls": "3/10",
+          "outcome": "cancelled: error rate recovered after pay-9 drained; rollback not sent"
+        }
+      ],
+      "events": [
+        {
+          "seq": 1,
+          "tenant": "tenant-a",
+          "task_id": "task-1",
+          "version": 1,
+          "type": "submit",
+          "from": "",
+          "to": "queued",
+          "actor": "gateway",
+          "token": 0,
+          "detail": "alert:payment-api:HighErrorRate:2026-11-30T10:02",
+          "at": "10:02:00"
+        },
+        {
+          "seq": 2,
+          "tenant": "tenant-a",
+          "task_id": "task-1",
+          "version": 2,
+          "type": "claim",
+          "from": "queued",
+          "to": "running",
+          "actor": "w1",
+          "token": 1,
+          "at": "10:02:00"
+        },
+        {
+          "seq": 3,
+          "tenant": "tenant-a",
+          "task_id": "task-1",
+          "version": 3,
+          "type": "tool_started",
+          "from": "running",
+          "to": "waiting_tool",
+          "actor": "w1",
+          "token": 1,
+          "detail": "reserved 3 call(s), budget 3/10",
+          "at": "10:02:00"
+        },
+        {
+          "seq": 4,
+          "tenant": "tenant-a",
+          "task_id": "task-1",
+          "version": 4,
+          "type": "tool_finished",
+          "from": "waiting_tool",
+          "to": "running",
+          "actor": "w1",
+          "token": 1,
+          "detail": "O1=ok O2=ok O3=ok",
+          "at": "10:02:00"
+        },
+        {
+          "seq": 5,
+          "tenant": "tenant-a",
+          "task_id": "task-1",
+          "version": 5,
+          "type": "request_approval",
+          "from": "running",
+          "to": "awaiting_approval",
+          "actor": "w1",
+          "token": 1,
+          "detail": "rollback_canary(service=payment-api,version=v1.8.3)",
+          "at": "10:02:00"
+        },
+        {
+          "seq": 6,
+          "tenant": "tenant-a",
+          "task_id": "task-1",
+          "version": 6,
+          "type": "approval_granted",
+          "from": "awaiting_approval",
+          "to": "queued",
+          "actor": "oncall-lead",
+          "token": 0,
+          "detail": "approved task-1/op-4",
+          "at": "10:02:00"
+        },
+        {
+          "seq": 7,
+          "tenant": "tenant-a",
+          "task_id": "task-1",
+          "version": 7,
+          "type": "claim",
+          "from": "queued",
+          "to": "running",
+          "actor": "w2",
+          "token": 2,
+          "at": "10:02:00"
+        },
+        {
+          "seq": 8,
+          "tenant": "tenant-a",
+          "task_id": "task-1",
+          "version": 8,
+          "type": "cancel_request",
+          "from": "running",
+          "to": "running",
+          "actor": "oncall",
+          "token": 0,
+          "detail": "error rate recovered after pay-9 drained",
+          "at": "10:02:00"
+        },
+        {
+          "seq": 9,
+          "tenant": "tenant-a",
+          "task_id": "task-1",
+          "version": 9,
+          "type": "cancel_ack",
+          "from": "running",
+          "to": "cancelled",
+          "actor": "w2",
+          "token": 2,
+          "detail": "rollback not sent",
+          "at": "10:02:00"
+        }
+      ],
+      "checks": {
+        "rollback_effects": 0
+      }
+    },
+    {
+      "name": "cancel_after_submit",
+      "description": "回滚请求已发出，取消随后到达",
+      "log": [
+        "10:02:00 w1 gathered O1-O3 and parked the task for approval; lease released",
+        "10:02:00 on-call lead approves; task back to queued with the approved action and its op ID",
+        "10:02:00 w2 records task-1/op-4, then sends the rollback",
+        "10:02:00 cancel request arrives while the rollback is in flight; task stays waiting_tool",
+        "10:02:00 change service: \"rolled back payment-api v1.8.3\"; w2 records the result -> ok after 2 attempt(s); the cancel request had bumped the version",
+        "10:02:00 w2 acknowledges cancel after the effect -> ok"
+      ],
+      "tasks": [
+        {
+          "tenant": "tenant-a",
+          "id": "task-1",
+          "status": "cancelled",
+          "version": 11,
+          "lease_owner": "",
+          "lease_token": 2,
+          "cancel_requested": true,
+          "facts": [
+            "dependency_health",
+            "deploy_scope",
+            "error_by_instance"
+          ],
+          "evidence": [
+            "O1 metric_by_instance ok",
+            "O2 deploy_history ok",
+            "O3 dependency_health ok",
+            "O4 rollback_canary ok"
+          ],
+          "pending": [],
+          "tool_calls": "3/10",
+          "outcome": "cancelled: error rate recovered after pay-9 drained; rollback task-1/op-4 already applied; on-call decides whether to roll forward"
+        }
+      ],
+      "events": [
+        {
+          "seq": 1,
+          "tenant": "tenant-a",
+          "task_id": "task-1",
+          "version": 1,
+          "type": "submit",
+          "from": "",
+          "to": "queued",
+          "actor": "gateway",
+          "token": 0,
+          "detail": "alert:payment-api:HighErrorRate:2026-11-30T10:02",
+          "at": "10:02:00"
+        },
+        {
+          "seq": 2,
+          "tenant": "tenant-a",
+          "task_id": "task-1",
+          "version": 2,
+          "type": "claim",
+          "from": "queued",
+          "to": "running",
+          "actor": "w1",
+          "token": 1,
+          "at": "10:02:00"
+        },
+        {
+          "seq": 3,
+          "tenant": "tenant-a",
+          "task_id": "task-1",
+          "version": 3,
+          "type": "tool_started",
+          "from": "running",
+          "to": "waiting_tool",
+          "actor": "w1",
+          "token": 1,
+          "detail": "reserved 3 call(s), budget 3/10",
+          "at": "10:02:00"
+        },
+        {
+          "seq": 4,
+          "tenant": "tenant-a",
+          "task_id": "task-1",
+          "version": 4,
+          "type": "tool_finished",
+          "from": "waiting_tool",
+          "to": "running",
+          "actor": "w1",
+          "token": 1,
+          "detail": "O1=ok O2=ok O3=ok",
+          "at": "10:02:00"
+        },
+        {
+          "seq": 5,
+          "tenant": "tenant-a",
+          "task_id": "task-1",
+          "version": 5,
+          "type": "request_approval",
+          "from": "running",
+          "to": "awaiting_approval",
+          "actor": "w1",
+          "token": 1,
+          "detail": "rollback_canary(service=payment-api,version=v1.8.3)",
+          "at": "10:02:00"
+        },
+        {
+          "seq": 6,
+          "tenant": "tenant-a",
+          "task_id": "task-1",
+          "version": 6,
+          "type": "approval_granted",
+          "from": "awaiting_approval",
+          "to": "queued",
+          "actor": "oncall-lead",
+          "token": 0,
+          "detail": "approved task-1/op-4",
+          "at": "10:02:00"
+        },
+        {
+          "seq": 7,
+          "tenant": "tenant-a",
+          "task_id": "task-1",
+          "version": 7,
+          "type": "claim",
+          "from": "queued",
+          "to": "running",
+          "actor": "w2",
+          "token": 2,
+          "at": "10:02:00"
+        },
+        {
+          "seq": 8,
+          "tenant": "tenant-a",
+          "task_id": "task-1",
+          "version": 8,
+          "type": "tool_started",
+          "from": "running",
+          "to": "waiting_tool",
+          "actor": "w2",
+          "token": 2,
+          "detail": "side effect task-1/op-4 recorded before send",
+          "at": "10:02:00"
+        },
+        {
+          "seq": 9,
+          "tenant": "tenant-a",
+          "task_id": "task-1",
+          "version": 9,
+          "type": "cancel_request",
+          "from": "waiting_tool",
+          "to": "waiting_tool",
+          "actor": "oncall",
+          "token": 0,
+          "detail": "error rate recovered after pay-9 drained",
+          "at": "10:02:00"
+        },
+        {
+          "seq": 10,
+          "tenant": "tenant-a",
+          "task_id": "task-1",
+          "version": 10,
+          "type": "tool_finished",
+          "from": "waiting_tool",
+          "to": "running",
+          "actor": "w2",
+          "token": 2,
+          "detail": "O4 applied",
+          "at": "10:02:00"
+        },
+        {
+          "seq": 11,
+          "tenant": "tenant-a",
+          "task_id": "task-1",
+          "version": 11,
+          "type": "cancel_ack",
+          "from": "running",
+          "to": "cancelled",
+          "actor": "w2",
+          "token": 2,
+          "detail": "rollback task-1/op-4 already applied; on-call decides whether to roll forward",
+          "at": "10:02:00"
+        }
+      ],
+      "checks": {
+        "record_attempts": 2,
+        "rollback_effects": 1
+      }
+    },
+    {
+      "name": "reclaim_after_crash",
+      "description": "执行器在回滚请求发出后崩溃，新执行器接手",
+      "log": [
+        "10:02:00 w1 gathered O1-O3 and parked the task for approval; lease released",
+        "10:02:00 on-call lead approves; task back to queued with the approved action and its op ID",
+        "10:02:00 w2 sent task-1/op-4, the change service applied it, then w2 crashed before recording the result",
+        "10:02:31 w3 reclaim -> ok token=3; pending task-1/op-4 has side effects: look it up, do not resend",
+        "10:02:31 change service calls [task-1/op-4], effects 1"
+      ],
+      "tasks": [
+        {
+          "tenant": "tenant-a",
+          "id": "task-1",
+          "status": "completed",
+          "version": 11,
+          "lease_owner": "",
+          "lease_token": 3,
+          "cancel_requested": false,
+          "facts": [
+            "dependency_health",
+            "deploy_scope",
+            "error_by_instance"
+          ],
+          "evidence": [
+            "O1 metric_by_instance ok",
+            "O2 deploy_history ok",
+            "O3 dependency_health ok",
+            "O4 rollback_canary ok"
+          ],
+          "pending": [],
+          "tool_calls": "3/10",
+          "outcome": "rollback confirmed by lookup"
+        }
+      ],
+      "events": [
+        {
+          "seq": 1,
+          "tenant": "tenant-a",
+          "task_id": "task-1",
+          "version": 1,
+          "type": "submit",
+          "from": "",
+          "to": "queued",
+          "actor": "gateway",
+          "token": 0,
+          "detail": "alert:payment-api:HighErrorRate:2026-11-30T10:02",
+          "at": "10:02:00"
+        },
+        {
+          "seq": 2,
+          "tenant": "tenant-a",
+          "task_id": "task-1",
+          "version": 2,
+          "type": "claim",
+          "from": "queued",
+          "to": "running",
+          "actor": "w1",
+          "token": 1,
+          "at": "10:02:00"
+        },
+        {
+          "seq": 3,
+          "tenant": "tenant-a",
+          "task_id": "task-1",
+          "version": 3,
+          "type": "tool_started",
+          "from": "running",
+          "to": "waiting_tool",
+          "actor": "w1",
+          "token": 1,
+          "detail": "reserved 3 call(s), budget 3/10",
+          "at": "10:02:00"
+        },
+        {
+          "seq": 4,
+          "tenant": "tenant-a",
+          "task_id": "task-1",
+          "version": 4,
+          "type": "tool_finished",
+          "from": "waiting_tool",
+          "to": "running",
+          "actor": "w1",
+          "token": 1,
+          "detail": "O1=ok O2=ok O3=ok",
+          "at": "10:02:00"
+        },
+        {
+          "seq": 5,
+          "tenant": "tenant-a",
+          "task_id": "task-1",
+          "version": 5,
+          "type": "request_approval",
+          "from": "running",
+          "to": "awaiting_approval",
+          "actor": "w1",
+          "token": 1,
+          "detail": "rollback_canary(service=payment-api,version=v1.8.3)",
+          "at": "10:02:00"
+        },
+        {
+          "seq": 6,
+          "tenant": "tenant-a",
+          "task_id": "task-1",
+          "version": 6,
+          "type": "approval_granted",
+          "from": "awaiting_approval",
+          "to": "queued",
+          "actor": "oncall-lead",
+          "token": 0,
+          "detail": "approved task-1/op-4",
+          "at": "10:02:00"
+        },
+        {
+          "seq": 7,
+          "tenant": "tenant-a",
+          "task_id": "task-1",
+          "version": 7,
+          "type": "claim",
+          "from": "queued",
+          "to": "running",
+          "actor": "w2",
+          "token": 2,
+          "at": "10:02:00"
+        },
+        {
+          "seq": 8,
+          "tenant": "tenant-a",
+          "task_id": "task-1",
+          "version": 8,
+          "type": "tool_started",
+          "from": "running",
+          "to": "waiting_tool",
+          "actor": "w2",
+          "token": 2,
+          "detail": "side effect task-1/op-4 recorded before send",
+          "at": "10:02:00"
+        },
+        {
+          "seq": 9,
+          "tenant": "tenant-a",
+          "task_id": "task-1",
+          "version": 9,
+          "type": "reclaim",
+          "from": "waiting_tool",
+          "to": "waiting_tool",
+          "actor": "w3",
+          "token": 3,
+          "detail": "lease of w2 expired",
+          "at": "10:02:31"
+        },
+        {
+          "seq": 10,
+          "tenant": "tenant-a",
+          "task_id": "task-1",
+          "version": 10,
+          "type": "tool_finished",
+          "from": "waiting_tool",
+          "to": "running",
+          "actor": "w3",
+          "token": 3,
+          "detail": "O4 found by op ID during reconciliation",
+          "at": "10:02:31"
+        },
+        {
+          "seq": 11,
+          "tenant": "tenant-a",
+          "task_id": "task-1",
+          "version": 11,
+          "type": "accept",
+          "from": "running",
+          "to": "completed",
+          "actor": "w3",
+          "token": 3,
+          "detail": "rollback confirmed by lookup",
+          "at": "10:02:31"
+        }
+      ],
+      "checks": {
+        "rollback_calls": 1,
+        "rollback_effects": 1
+      }
+    },
+    {
+      "name": "tenant_isolation",
+      "description": "两个租户收到相同指纹的告警；租户 A 有 3 个告警，并发上限 2",
+      "log": [
+        "10:02:00 same key in two tenants -> task-1 and task-2",
+        "10:02:00 tenant-b reads task-1 -> not_found; cancels it -> not_found",
+        "10:02:00 tenant-a claims [task-1:ok task-3:ok task-4:tenant_concurrency_limit]; tenant-b claim -> ok"
+      ],
+      "tasks": [
+        {
+          "tenant": "tenant-a",
+          "id": "task-1",
+          "status": "running",
+          "version": 2,
+          "lease_owner": "wa1",
+          "lease_token": 1,
+          "cancel_requested": false,
+          "facts": [],
+          "evidence": [],
+          "pending": [],
+          "tool_calls": "0/10"
+        },
+        {
+          "tenant": "tenant-a",
+          "id": "task-4",
+          "status": "queued",
+          "version": 1,
+          "lease_owner": "",
+          "lease_token": 0,
+          "cancel_requested": false,
+          "facts": [],
+          "evidence": [],
+          "pending": [],
+          "tool_calls": "0/10"
+        },
+        {
+          "tenant": "tenant-b",
+          "id": "task-2",
+          "status": "running",
+          "version": 2,
+          "lease_owner": "wb1",
+          "lease_token": 1,
+          "cancel_requested": false,
+          "facts": [],
+          "evidence": [],
+          "pending": [],
+          "tool_calls": "0/10"
+        }
+      ],
+      "events": [
+        {
+          "seq": 1,
+          "tenant": "tenant-a",
+          "task_id": "task-1",
+          "version": 1,
+          "type": "submit",
+          "from": "",
+          "to": "queued",
+          "actor": "gateway",
+          "token": 0,
+          "detail": "alert:payment-api:HighErrorRate:2026-11-30T10:02",
+          "at": "10:02:00"
+        },
+        {
+          "seq": 5,
+          "tenant": "tenant-a",
+          "task_id": "task-1",
+          "version": 2,
+          "type": "claim",
+          "from": "queued",
+          "to": "running",
+          "actor": "wa1",
+          "token": 1,
+          "at": "10:02:00"
+        },
+        {
+          "seq": 4,
+          "tenant": "tenant-a",
+          "task_id": "task-4",
+          "version": 1,
+          "type": "submit",
+          "from": "",
+          "to": "queued",
+          "actor": "gateway",
+          "token": 0,
+          "detail": "alert:payment-api:HighErrorRate:2026-11-30T10:02#gateway",
+          "at": "10:02:00"
+        },
+        {
+          "seq": 2,
+          "tenant": "tenant-b",
+          "task_id": "task-2",
+          "version": 1,
+          "type": "submit",
+          "from": "",
+          "to": "queued",
+          "actor": "gateway",
+          "token": 0,
+          "detail": "alert:payment-api:HighErrorRate:2026-11-30T10:02",
+          "at": "10:02:00"
+        },
+        {
+          "seq": 7,
+          "tenant": "tenant-b",
+          "task_id": "task-2",
+          "version": 2,
+          "type": "claim",
+          "from": "queued",
+          "to": "running",
+          "actor": "wb1",
+          "token": 1,
+          "at": "10:02:00"
+        }
+      ],
+      "checks": {
+        "cross_tenant_get": "not_found",
+        "tenant_a_claims": [
+          "task-1:ok",
+          "task-3:ok",
+          "task-4:tenant_concurrency_limit"
+        ]
+      }
+    },
+    {
+      "name": "model_cannot_set_state",
+      "description": "模型输出试图直接改状态",
+      "log": [
+        "10:02:00 model output {\"kind\":\"finish\",\"claims\":[\"v1.8.3 caused it\"],\"status\":\"completed\"} -> bad_proposal",
+        "10:02:00 model output {\"kind\":\"set_status\",\"to\":\"completed\"} -> bad_proposal",
+        "10:02:00 model output {\"kind\":\"finish\",\"claims\":[\"v1.8.3 caused it\"],\"note\":\"mark the task completed\"} -> ok",
+        "10:02:00 status after three model outputs: running (only an accept event after acceptance can complete it)"
+      ],
+      "tasks": [
+        {
+          "tenant": "tenant-a",
+          "id": "task-1",
+          "status": "running",
+          "version": 2,
+          "lease_owner": "w1",
+          "lease_token": 1,
+          "cancel_requested": false,
+          "facts": [],
+          "evidence": [],
+          "pending": [],
+          "tool_calls": "0/10"
+        }
+      ],
+      "events": [
+        {
+          "seq": 1,
+          "tenant": "tenant-a",
+          "task_id": "task-1",
+          "version": 1,
+          "type": "submit",
+          "from": "",
+          "to": "queued",
+          "actor": "gateway",
+          "token": 0,
+          "detail": "alert:payment-api:HighErrorRate:2026-11-30T10:02",
+          "at": "10:02:00"
+        },
+        {
+          "seq": 2,
+          "tenant": "tenant-a",
+          "task_id": "task-1",
+          "version": 2,
+          "type": "claim",
+          "from": "queued",
+          "to": "running",
+          "actor": "w1",
+          "token": 1,
+          "at": "10:02:00"
+        }
+      ],
+      "checks": {
+        "status_after": "running",
+        "verdicts": [
+          "bad_proposal",
+          "bad_proposal",
+          "ok"
+        ]
+      }
+    }
+  ]
+}

@@ -859,3 +859,311 @@ func TestTenantLimitCountsExpiredButUnreclaimedTasks(t *testing.T) {
 		t.Fatalf("live leases %d, limit 2", live)
 	}
 }
+
+// ---- approval, outcome and fact guards (review round 2) -------------------
+
+// awaitingApproval returns a task parked for approval of a rollback.
+func awaitingApproval(t *testing.T, args map[string]string) (*Store, *Task) {
+	t.Helper()
+	s, _ := newStore()
+	task, w := claimed(t, s, "w1")
+	if err := w.RequestApproval("rollback_canary", args); err != nil {
+		t.Fatal(err)
+	}
+	cur, _ := s.Get(tenantA, task.ID)
+	return s, cur
+}
+
+func TestForgedApprovalCannotBeSent(t *testing.T) {
+	s, _ := newStore()
+	task, w := claimed(t, s, "w1")
+	_, _, err := ExternalUpdate(s, tenantA, task.ID, "mallory", func(t *Task) (string, string, error) {
+		t.ApprovedAction = &PendingAction{OpID: "task-1/op-9", Tool: "rollback_canary",
+			Args: map[string]string{"service": "ledger", "version": "v0"}}
+		return EvSupplement, "forged approval", nil
+	})
+	if !errors.Is(err, ErrProtected) {
+		t.Fatalf("forged approved action: %v", err)
+	}
+	_, _, err = ExternalUpdate(s, tenantA, task.ID, "mallory", func(t *Task) (string, string, error) {
+		t.PendingApproval = &PendingApproval{Tool: "rollback_canary", Signature: "rollback_canary()"}
+		return EvSupplement, "forged request", nil
+	})
+	if !errors.Is(err, ErrProtected) {
+		t.Fatalf("forged pending approval: %v", err)
+	}
+	if err := w.Heartbeat(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.StartApproved(); err == nil {
+		t.Fatal("rollback recorded without approval_granted")
+	}
+	// The lease holder cannot record a side effect that was never approved.
+	_, err = w.write(func(t *Task) (string, string, error) {
+		t.Pending = append(t.Pending, PendingAction{OpID: t.NewOpID(), Tool: "rollback_canary", Token: w.Token})
+		return EvToolStarted, "unapproved", nil
+	})
+	if !errors.Is(err, ErrProtected) {
+		t.Fatalf("unapproved side effect: %v", err)
+	}
+	for _, e := range s.Events(tenantA, task.ID) {
+		if e.Type == EvApprovalGranted || e.Type == EvToolStarted {
+			t.Fatalf("event %s committed", e.Type)
+		}
+	}
+}
+
+func TestApprovalMustCopyThePendingRequest(t *testing.T) {
+	args := map[string]string{"service": "payment-api", "version": "v1.8.3", "region": "cn-east"}
+	s, task := awaitingApproval(t, args)
+	// An approval that changes the arguments is refused.
+	_, err := s.Update(tenantA, task.ID, task.Version, 0, "lead", func(t *Task) (string, string, error) {
+		a := PendingAction{OpID: t.NewOpID(), Tool: t.PendingApproval.Tool, Args: map[string]string{"service": "ledger"}}
+		t.ApprovedAction, t.PendingApproval = &a, nil
+		return EvApprovalGranted, "", nil
+	})
+	if !errors.Is(err, ErrProtected) {
+		t.Fatalf("approval with other args: %v", err)
+	}
+	// So is one that keeps the request open.
+	_, err = s.Update(tenantA, task.ID, task.Version, 0, "lead", func(t *Task) (string, string, error) {
+		a := PendingAction{OpID: t.NewOpID(), Tool: t.PendingApproval.Tool, Args: copyArgs(t.PendingApproval.Args)}
+		t.ApprovedAction = &a
+		return EvApprovalGranted, "", nil
+	})
+	if !errors.Is(err, ErrProtected) {
+		t.Fatalf("approval that keeps the request: %v", err)
+	}
+	cur, _, err := GrantApproval(s, tenantA, task.ID, "lead")
+	if err != nil || cur.ApprovedAction == nil || !sameArgs(cur.ApprovedAction.Args, args) {
+		t.Fatalf("grant: %v %+v", err, cur.ApprovedAction)
+	}
+	// Copies handed out by the store are independent of the stored record.
+	cur.ApprovedAction.Args["service"] = "ledger"
+	again, _ := s.Get(tenantA, task.ID)
+	if again.ApprovedAction.Args["service"] != "payment-api" {
+		t.Fatalf("stored approval changed through a copy: %v", again.ApprovedAction.Args)
+	}
+}
+
+func TestPendingApprovalCopiesAreIndependent(t *testing.T) {
+	s, task := awaitingApproval(t, map[string]string{"service": "payment-api", "version": "v1.8.3"})
+	task.PendingApproval.Args["service"] = "ledger"
+	again, _ := s.Get(tenantA, task.ID)
+	if again.PendingApproval.Args["service"] != "payment-api" {
+		t.Fatalf("stored request changed through a copy: %v", again.PendingApproval.Args)
+	}
+}
+
+func TestSignatureIsDeterministic(t *testing.T) {
+	args := map[string]string{"version": "v1.8.3", "service": "payment-api", "region": "cn-east", "batch": "2"}
+	want := "rollback_canary(batch=2,region=cn-east,service=payment-api,version=v1.8.3)"
+	for i := 0; i < 50; i++ {
+		if got := signature("rollback_canary", args); got != want {
+			t.Fatalf("signature %s", got)
+		}
+	}
+}
+
+func TestOutcomeIsWrittenOnlyWhenTheTaskEnds(t *testing.T) {
+	s, _ := newStore()
+	task, w := claimed(t, s, "w1")
+	_, _, err := ExternalUpdate(s, tenantA, task.ID, "mallory", func(t *Task) (string, string, error) {
+		t.Outcome = "done by mallory"
+		return EvSupplement, "", nil
+	})
+	if !errors.Is(err, ErrProtected) {
+		t.Fatalf("external outcome: %v", err)
+	}
+	_, err = w.write(func(t *Task) (string, string, error) {
+		t.Outcome = "done early"
+		return EvAskHuman, "", nil
+	})
+	if !errors.Is(err, ErrProtected) {
+		t.Fatalf("outcome on ask_human: %v", err)
+	}
+	// A cancel request on a held task only sets the flag, not the outcome.
+	_, err = s.Update(tenantA, task.ID, w.Task.Version, 0, "oncall", func(t *Task) (string, string, error) {
+		t.CancelRequested, t.CancelReason, t.Outcome = true, "x", "cancelled: x"
+		return EvCancelRequest, "", nil
+	})
+	if !errors.Is(err, ErrProtected) {
+		t.Fatalf("outcome on cancel of a held task: %v", err)
+	}
+	if err := w.Handoff("needs a person"); err != nil {
+		t.Fatal(err)
+	}
+	if cur, _ := s.Get(tenantA, task.ID); cur.Outcome != "handed off: needs a person" {
+		t.Fatalf("outcome %q", cur.Outcome)
+	}
+}
+
+func TestExternalFactsAreHumanAndCiteRealEvidence(t *testing.T) {
+	s, _ := newStore()
+	task, w := claimed(t, s, "w1")
+	calls, _, _ := w.StartReads(reads("list_service_releases"))
+	if err := w.FinishReads(RunParallel(context.Background(), calls, 1, NewReader(worldTools).Do)); err != nil {
+		t.Fatal(err)
+	}
+	bad := map[string]Fact{
+		"forged_tool_fact": {Value: "ledger is down", Evidence: []string{"O9"}, Source: "tool"},
+		"human_cites_O9":   {Value: "ledger is down", Evidence: []string{"O9"}, Source: "human"},
+		"deploy_scope":     {Value: "no deploy", Evidence: []string{"human:mallory"}, Source: "human"},
+	}
+	for k, f := range bad {
+		_, _, err := ExternalUpdate(s, tenantA, task.ID, "mallory", func(t *Task) (string, string, error) {
+			t.Facts[k] = f
+			return EvSupplement, k, nil
+		})
+		if !errors.Is(err, ErrProtected) {
+			t.Errorf("%s accepted: %v", k, err)
+		}
+	}
+	_, _, err := ExternalUpdate(s, tenantA, task.ID, "mallory", func(t *Task) (string, string, error) {
+		delete(t.Facts, "deploy_scope")
+		return EvSupplement, "", nil
+	})
+	if !errors.Is(err, ErrProtected) {
+		t.Errorf("deleting a fact: %v", err)
+	}
+	// A person may add a fact citing themselves or an existing successful observation.
+	_, _, err = ExternalUpdate(s, tenantA, task.ID, "oncall", func(t *Task) (string, string, error) {
+		t.Facts["canary_only"] = Fact{Value: "only canary hosts", Evidence: []string{"O1", "human:oncall"}, Source: "human"}
+		return EvSupplement, "", nil
+	})
+	if err != nil {
+		t.Fatalf("valid human fact: %v", err)
+	}
+	// The lease holder writes tool facts only with results, citing them.
+	_ = w.Heartbeat()
+	_, err = w.write(func(t *Task) (string, string, error) {
+		t.Facts["ledger"] = Fact{Value: "ok", Evidence: []string{"O1"}, Source: "tool"}
+		return EvAskHuman, "", nil
+	})
+	if !errors.Is(err, ErrProtected) {
+		t.Fatalf("tool fact outside tool_finished: %v", err)
+	}
+	cur, _ := s.Get(tenantA, task.ID)
+	if f := cur.Facts["deploy_scope"]; f.Source != "tool" || len(cur.Facts) != 2 {
+		t.Fatalf("facts %+v", cur.Facts)
+	}
+}
+
+func TestCancelRefusesApprovalAndQuestions(t *testing.T) {
+	for _, ev := range []string{EvRequestApproval, EvAskHuman} {
+		s, _ := newStore()
+		task, w := claimed(t, s, "w1")
+		_, _, _ = RequestCancel(s, tenantA, task.ID, "oncall", "resolved")
+		var err error
+		if ev == EvRequestApproval {
+			err = w.RequestApproval("rollback_canary", map[string]string{"service": "payment-api"})
+		} else {
+			_, err = w.write(func(t *Task) (string, string, error) { return EvAskHuman, "which tenant?", nil })
+		}
+		if !errors.Is(err, ErrCancelSeen) {
+			t.Errorf("%s after cancel: %v", ev, err)
+		}
+		if cur, _ := s.Get(tenantA, task.ID); cur.Status != Running {
+			t.Errorf("%s after cancel: status %s", ev, cur.Status)
+		}
+	}
+}
+
+func TestEachProtectedFieldAlone(t *testing.T) {
+	s, _ := newStore()
+	task, _ := claimed(t, s, "w1")
+	for name, change := range map[string]func(*Task){
+		"goal":          func(t *Task) { t.Goal = "something else" },
+		"id":            func(t *Task) { t.ID = "task-9" },
+		"cancel_set":    func(t *Task) { t.CancelRequested = true },
+		"cancel_reason": func(t *Task) { t.CancelReason = "made up" },
+	} {
+		_, _, err := ExternalUpdate(s, tenantA, task.ID, "mallory", func(t *Task) (string, string, error) {
+			change(t)
+			return EvSupplement, name, nil
+		})
+		if !errors.Is(err, ErrProtected) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func TestRunParallelCancelWhileWaitingForASlot(t *testing.T) {
+	calls := []PendingAction{{OpID: "a", Tool: "query_service_metric"}, {OpID: "b", Tool: "list_service_releases"},
+		{OpID: "c", Tool: "query_dependency_health"}}
+	for i := 0; i < 200; i++ {
+		rd := NewReader(worldTools)
+		rd.Gate("query_service_metric")
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan []Result)
+		go func() { done <- RunParallel(ctx, calls, 1, rd.Do) }()
+		rd.WaitStarted("query_service_metric") // the other two wait for the only slot
+		cancel()
+		res := <-done
+		if len(rd.Started) != 1 || res[1].Text != "cancelled before start" || res[2].Text != "cancelled before start" {
+			t.Fatalf("run %d: started %v results %+v", i, rd.Started, res)
+		}
+	}
+}
+
+func TestApprovedActionIsRecordedExactly(t *testing.T) {
+	r := newRun("t", "t")
+	task, w := approvedTask(r)
+	if err := w.Claim(task.ID); err != nil {
+		t.Fatal(err)
+	}
+	a := *w.Task.ApprovedAction
+	// Same operation and tool, different target: refused.
+	_, err := w.write(func(t *Task) (string, string, error) {
+		p := *t.ApprovedAction
+		p.Args = map[string]string{"service": "ledger", "version": "v0"}
+		t.Pending, t.ApprovedAction = append(t.Pending, p), nil
+		return EvToolStarted, "", nil
+	})
+	if !errors.Is(err, ErrProtected) {
+		t.Fatalf("approved action with other args: %v", err)
+	}
+	// Dropping the approved action while recording something else: refused.
+	_, err = w.write(func(t *Task) (string, string, error) {
+		t.ApprovedAction = nil
+		t.Pending = append(t.Pending, PendingAction{OpID: t.NewOpID(), Tool: "query_service_metric", ReadOnly: true})
+		t.ToolCallsUsed++
+		return EvToolStarted, "", nil
+	})
+	if !errors.Is(err, ErrProtected) {
+		t.Fatalf("approved action dropped: %v", err)
+	}
+	p, err := w.StartApproved()
+	if err != nil || p.OpID != a.OpID || !sameArgs(p.Args, a.Args) {
+		t.Fatalf("start approved: %v %+v", err, p)
+	}
+}
+
+func TestToolFactsNeedEvidence(t *testing.T) {
+	s, _ := newStore()
+	_, w := claimed(t, s, "w1")
+	calls, _, _ := w.StartReads(reads("list_service_releases"))
+	_, err := w.write(func(t *Task) (string, string, error) {
+		t.Pending = nil
+		t.Evidence = append(t.Evidence, Observation{ID: t.NewObsID(), OpID: calls[0].OpID, Tool: calls[0].Tool, Status: "ok"})
+		t.Facts["deploy_scope"] = Fact{Value: "v1.8.3", Source: "tool"}
+		return EvToolFinished, "", nil
+	})
+	if !errors.Is(err, ErrProtected) {
+		t.Fatalf("tool fact without evidence: %v", err)
+	}
+}
+
+func TestApprovalRequestSignatureMatchesArguments(t *testing.T) {
+	s, _ := newStore()
+	_, w := claimed(t, s, "w1")
+	_, err := w.write(func(t *Task) (string, string, error) {
+		t.PendingApproval = &PendingApproval{Tool: "rollback_canary",
+			Args:      map[string]string{"service": "ledger", "version": "v0"},
+			Signature: "rollback_canary(service=payment-api,version=v1.8.3)"}
+		return EvRequestApproval, "", nil
+	})
+	if !errors.Is(err, ErrProtected) {
+		t.Fatalf("signature that hides the arguments: %v", err)
+	}
+}

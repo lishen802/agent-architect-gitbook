@@ -49,9 +49,10 @@
 <path d="M616.0,444.0 L438.0,444.0" stroke="#334155" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-main)"/>
 <rect x="483.0" y="453.9" width="84.0" height="24.6" rx="12.2" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
 <text x="525.0" y="470.0" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="17" font-weight="normal" fill="#475569" text-anchor="middle">结果写回</text>
-<path d="M660.0,474.0 L660.0,500.0 Q660.0,508.0 668.0,508.0 L812.0,508.0 Q820.0,508.0 820.0,500.0 L820.0,478.0" stroke="#334155" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-main)"/>
-<rect x="676.6" y="491.9" width="126.8" height="24.6" rx="12.2" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
-<text x="740.0" y="508.0" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="17" font-weight="normal" fill="#475569" text-anchor="middle">接手：令牌 +1</text>
+<path d="M660.0,474.0 L660.0,490.0 Q660.0,498.0 668.0,498.0 L812.0,498.0 Q820.0,498.0 820.0,490.0 L820.0,478.0" stroke="#334155" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-main)"/>
+<rect x="676.6" y="481.9" width="126.8" height="24.6" rx="12.2" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+<text x="740.0" y="498.0" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="17" font-weight="normal" fill="#475569" text-anchor="middle">接手：令牌 +1</text>
+<text x="740.0" y="534.0" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="17" font-weight="400" fill="#475569" text-anchor="middle">等待工具时同样可以交接给人工</text>
 <path d="M400.0,386.0 L400.0,330.0 Q400.0,322.0 408.0,322.0 L767.0,322.0 Q775.0,322.0 775.0,314.0 L775.0,236.0" stroke="#334155" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-main)"/>
 <rect x="633.0" y="305.9" width="84.0" height="24.6" rx="12.2" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
 <text x="675.0" y="322.0" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="17" font-weight="normal" fill="#475569" text-anchor="middle">请求审批</text>

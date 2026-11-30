@@ -3,11 +3,11 @@ from figlib import Figure, SUB, MUTED, chip, text_width
 
 
 def source_of_truth():
-    f = Figure(1000, 985, '图 11-1 任务记录是唯一的事实来源',
+    f = Figure(1000, 1010, '图 11-1 任务记录是唯一的事实来源',
                '上排是三类写入方：模型只返回提议，经系统校验后由持有租约的执行器转成所有者事件，带令牌写入；'
                '值班人员与外部系统发出取消、补充、批准等外部事件，不带令牌。所有写入都经过唯一写入口：核对读取时的版本，'
-               '所有者事件核对当前租约令牌，检查写入规则（身份与控制字段不可改、取消协议、在途调用），查转换表，通过后版本加一，并在同一次提交中写一条执行记录。'
-               '中间是任务记录的四组字段：身份、内容、进行中的动作、控制字段。下排是从任务记录读出的投影：'
+               '所有者事件核对当前租约令牌，检查写入规则（身份与控制字段不可改、审批动作与事实来源按事件限定、取消协议、在途调用），查转换表，通过后版本加一，并在同一次提交中写一条执行记录。'
+               '中间是任务记录的四组字段：身份（编号、租户、业务键、目标）、内容（事实、观察、结果）、进行中（待执行调用、待批与已批准的动作、取消标记）、控制（状态、版本、租约、预算）。下排是从任务记录读出的投影：'
                '模型上下文、值班界面与审批卡片、审计与回放；投影只读，不能回写任务记录。',
                label='图 11-1｜任务记录是唯一的事实来源：谁能写、经过哪里、谁来读')
     TOP = 92
@@ -19,7 +19,7 @@ def source_of_truth():
     gate = f.card(150, 262, 700, '唯一写入口 Update', [
         '1 版本等于读取时的版本，否则冲突，重读后重新判断',
         '2 所有者事件：令牌必须是当前租约的令牌',
-        '3 写入规则：身份与控制字段不变；取消协议；在途调用',
+        '3 写入规则：受保护字段、审批与事实来源、取消协议、在途调用',
         '4 转换表允许这次状态变化',
         '5 版本加一，执行记录在同一次提交中写入'], kind='code', h=198, tsize=19, align='left')
     assert gate['x'] < ex['cx'] < gate['r'] and gate['x'] < hu['cx'] < gate['r'], '两支写入箭头应落在写入口上'
@@ -28,27 +28,29 @@ def source_of_truth():
     f.arrow((hu['cx'], hu['b'] + 4), (hu['cx'], gate['y'] - 8), style='main')
     f.pill(hu['cx'] - 12, (hu['b'] + gate['y']) / 2 + 6, '外部事件', anchor='end')
     GY = 520
-    f.group(40, GY, 920, 186, '任务记录（事实来源）', kind='state')
-    cols = [('身份', ['TaskID、TenantID', '业务键 Key']),
-            ('内容', ['Goal、Facts', 'Evidence（观察）']),
-            ('进行中', ['PendingAction', 'PendingApproval', '取消标记']),
-            ('控制', ['Status、Version', 'Lease：持有者', '与令牌'])]
-    cs = [f.card(62 + i * 222, GY + 30, 206, t, l, kind='state', h=138, tsize=18) for i, (t, l) in enumerate(cols)]
+    f.group(40, GY, 920, 216, '任务记录（事实来源）', kind='state')
+    cols = [('身份', ['TaskID、TenantID', '业务键 Key', '目标 Goal']),
+            ('内容', ['Facts（事实）', 'Evidence（观察）', 'Outcome（结果）']),
+            ('进行中', ['PendingAction', 'PendingApproval', 'ApprovedAction', '取消标记']),
+            ('控制', ['Status、Version', 'Lease：持有者', '与令牌', '工具预算'])]
+    GH = 216
+    cs = [f.card(62 + i * 222, GY + 30, 206, t, l, kind='state', h=164, tsize=18) for i, (t, l) in enumerate(cols)]
+    assert all(c['b'] + 12 < GY + GH for c in cs), '字段卡片应留在任务记录分组内'
     assert cs[-1]['r'] < 940
     f.arrow((gate['cx'], gate['b'] + 4), (gate['cx'], GY - 8), style='main')
     f.pill(gate['cx'] + 12, (gate['b'] + GY) / 2 + 6, '提交', anchor='start')
-    PY = 782
+    PY = 808
     outs = [('模型上下文', ['按第 8 章信封投影'], 'model'),
             ('值班界面与审批卡片', ['状态、待批动作、证据'], 'human'),
             ('审计与回放', ['读执行记录：谁、何时、', '凭哪个令牌改了什么'], 'state')]
     ps = [f.card(40 + i * 320, PY, 280, t, l, kind=k, h=96, tsize=18) for i, (t, l, k) in enumerate(outs)]
     for p in ps:
-        f.arrow((p['cx'], GY + 186 + 4), (p['cx'], PY - 8), style='loop')
-    f.pill((ps[0]['cx'] + ps[1]['cx']) / 2, (GY + 186 + PY) / 2 + 6, '只读投影，不回写')
-    assert ps[0]['b'] + 30 < 924 - 13, '图例应与下排卡片留出间距'
+        f.arrow((p['cx'], GY + GH + 4), (p['cx'], PY - 8), style='loop')
+    f.pill((ps[0]['cx'] + ps[1]['cx']) / 2, (GY + GH + PY) / 2 + 6, '只读投影，不回写')
+    assert ps[0]['b'] + 30 < 950 - 13, '图例应与下排卡片留出间距'
     assert gate['b'] + 40 < GY, '写入口与任务记录之间要留出“提交”标签'
-    f.legend(36, 924, ['model', 'code', 'human', 'state'])
-    f.legend(36, 954, [], extra=[('main', '写入'), ('model', '模型提议'), ('loop', '读取')], neutral=False)
+    f.legend(36, 950, ['model', 'code', 'human', 'state'])
+    f.legend(36, 980, [], extra=[('main', '写入'), ('model', '模型提议'), ('loop', '读取')], neutral=False)
     f.save('11-source-of-truth.svg')
 
 
@@ -92,11 +94,14 @@ def state_machine():
     f.arrow((wt['x'] - 4, y2), (ru['r'] + 8, y2), style='main')
     f.pill((ru['r'] + wt['x']) / 2, y2 + 26, '结果写回')
     # 接手：租约过期后另一个执行器领取，状态不变、令牌加一（两种持有状态都适用，以等待工具为例）
-    xl, xr2, yr = wt['x'] + 40, wt['r'] - 40, B2 + 164
+    xl, xr2, yr = wt['x'] + 40, wt['r'] - 40, B2 + 154
     f.arrow((xl, wt['b'] + 4), (xl, yr), (xr2, yr), (xr2, wt['b'] + 8), style='main', rounded=8,
             towards=(xr2, wt['cy']))
     f.pill((xl + xr2) / 2, yr, '接手：令牌 +1')
-    assert yr + 13 < B2 + 200, '接手自环应留在持有层内'
+    hn = '等待工具时同样可以交接给人工'
+    f.text(wt['cx'], B2 + 190, hn, 17, SUB, '400', 'middle')
+    assert yr + 13 + 4 < B2 + 190 - 17, '交接说明应在接手自环下方'
+    assert wt['cx'] + text_width(hn, 17) / 2 < 940, '交接说明应避开右侧取消线'
     # 请求审批、请求回答：从运行中顶边出发，走两层之间的通道
     ya, yn = B2 - 22, B2 - 52
     xa, xn = ru['r'] - 30, ru['r'] - 80

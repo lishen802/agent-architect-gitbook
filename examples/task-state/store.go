@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"strings"
 	"sync"
 	"time"
 )
@@ -300,6 +301,15 @@ func guard(cur, next *Task, ev string) error {
 	case !owner && (!samePending(cur.Pending, next.Pending) || !sameEvidence(cur.Evidence, next.Evidence)):
 		return fmt.Errorf("%w: only the lease holder records calls and observations", ErrProtected)
 	}
+	if err := guardActions(cur, next, ev); err != nil {
+		return err
+	}
+	if err := guardOutcome(cur, next, ev); err != nil {
+		return err
+	}
+	if err := guardFacts(cur, next, owner, ev); err != nil {
+		return err
+	}
 	// Cancel protocol: once the flag is set, nothing new may start or finish
 	// successfully; acknowledging needs a request to acknowledge.
 	if cur.CancelRequested {
@@ -326,6 +336,130 @@ func guard(cur, next *Task, ev string) error {
 		}
 	}
 	return nil
+}
+
+// guardActions limits who may change the approval fields. A pending approval
+// is set only by request_approval and cleared only by approval_granted or
+// cancel_request. An approved action is set only by approval_granted, as a
+// copy of the pending approval, and consumed only when the lease holder
+// records it as a call; every side-effecting call must be that action.
+func guardActions(cur, next *Task, ev string) error {
+	if !reflect.DeepEqual(cur.PendingApproval, next.PendingApproval) {
+		switch {
+		case ev == EvRequestApproval && cur.PendingApproval == nil && next.PendingApproval != nil:
+			pa := next.PendingApproval
+			if pa.Signature != signature(pa.Tool, pa.Args) {
+				return fmt.Errorf("%w: approval signature does not match tool and arguments", ErrProtected)
+			}
+		case (ev == EvApprovalGranted || ev == EvCancelRequest) && next.PendingApproval == nil:
+		default:
+			return fmt.Errorf("%w: pending_approval is changed only by approval events", ErrProtected)
+		}
+	}
+	if ev == EvApprovalGranted && next.PendingApproval != nil {
+		return fmt.Errorf("%w: approval_granted must clear the pending approval", ErrProtected)
+	}
+	if !reflect.DeepEqual(cur.ApprovedAction, next.ApprovedAction) {
+		switch {
+		case ev == EvApprovalGranted && cur.ApprovedAction == nil && next.ApprovedAction != nil:
+			pa, a := cur.PendingApproval, next.ApprovedAction
+			if pa == nil || a.Tool != pa.Tool || !sameArgs(a.Args, pa.Args) || a.ReadOnly || a.OpID == "" {
+				return fmt.Errorf("%w: approved action must copy the pending approval", ErrProtected)
+			}
+		case ev == EvToolStarted && cur.ApprovedAction != nil && next.ApprovedAction == nil:
+			// consumed: checked with the new pending calls below
+		case ev == EvCancelRequest && next.ApprovedAction == nil:
+		default:
+			return fmt.Errorf("%w: approved_action is changed only by approval events", ErrProtected)
+		}
+	}
+	known := map[string]bool{}
+	for _, p := range cur.Pending {
+		known[p.OpID] = true
+	}
+	consumed := false
+	for _, p := range next.Pending {
+		if known[p.OpID] || p.ReadOnly {
+			continue
+		}
+		a := cur.ApprovedAction
+		if consumed || a == nil || next.ApprovedAction != nil || p.OpID != a.OpID || p.Tool != a.Tool || !sameArgs(p.Args, a.Args) {
+			return fmt.Errorf("%w: a side-effecting call must be the approved action", ErrProtected)
+		}
+		consumed = true
+	}
+	if ev == EvToolStarted && cur.ApprovedAction != nil && next.ApprovedAction == nil && !consumed {
+		return fmt.Errorf("%w: approved action dropped without being recorded", ErrProtected)
+	}
+	return nil
+}
+
+// guardOutcome: the outcome is written only by events that end the task.
+func guardOutcome(cur, next *Task, ev string) error {
+	if next.Outcome == cur.Outcome {
+		return nil
+	}
+	switch ev {
+	case EvAccept, EvFail, EvCancelAck, EvHandoff:
+		return nil
+	case EvCancelRequest:
+		if !cur.Status.Held() { // an idle task ends at once
+			return nil
+		}
+	}
+	return fmt.Errorf("%w: outcome is written only when the task ends", ErrProtected)
+}
+
+// guardFacts keeps chapter 10's rule that every fact points to evidence.
+// Facts are never deleted. Tool facts are written only by the lease holder
+// when results come back and must cite successful observations; external
+// events may add or change only human facts, and may cite a person
+// ("human:<actor>") or an existing successful observation.
+func guardFacts(cur, next *Task, owner bool, ev string) error {
+	for k := range cur.Facts {
+		if _, ok := next.Facts[k]; !ok {
+			return fmt.Errorf("%w: fact %s cannot be deleted", ErrProtected, k)
+		}
+	}
+	okObs := map[string]bool{}
+	for _, o := range next.Evidence {
+		if o.Status == "ok" {
+			okObs[o.ID] = true
+		}
+	}
+	for _, k := range sortedKeys(next.Facts) {
+		nf := next.Facts[k]
+		cf, existed := cur.Facts[k]
+		if existed && reflect.DeepEqual(cf, nf) {
+			continue
+		}
+		want := "human"
+		if owner {
+			want = "tool"
+			if ev != EvToolFinished {
+				return fmt.Errorf("%w: fact %s: tool facts are written with results", ErrProtected, k)
+			}
+		}
+		if nf.Source != want || (existed && cf.Source != want) {
+			return fmt.Errorf("%w: fact %s: source %q cannot be written by this event", ErrProtected, k, nf.Source)
+		}
+		if nf.Source == "tool" && len(nf.Evidence) == 0 {
+			return fmt.Errorf("%w: fact %s has no evidence", ErrProtected, k)
+		}
+		for _, e := range nf.Evidence {
+			if strings.HasPrefix(e, "human:") && nf.Source == "human" {
+				continue
+			}
+			if !okObs[e] {
+				return fmt.Errorf("%w: fact %s cites %s, which is not a successful observation", ErrProtected, k, e)
+			}
+		}
+	}
+	return nil
+}
+
+func sameArgs(a, b map[string]string) bool {
+	return len(a) == len(b) && (len(a) == 0 || reflect.DeepEqual(a, b))
 }
 
 func samePending(a, b []PendingAction) bool {

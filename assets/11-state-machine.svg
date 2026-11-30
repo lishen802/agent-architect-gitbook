@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1000" height="900" viewBox="0 0 1000 900" role="img" aria-labelledby="t d">
-<title id="t">图 11-2 任务状态与转换</title><desc id="d">状态按租约分三层。上层无人持有租约：排队、等待人工回答、等待审批。中层由执行器持有租约：运行中、等待工具。下层是终态：完成、交给人工、失败、已取消，进入后不再转换。执行器领取排队任务进入运行中；登记并发出工具调用进入等待工具，结果写回后回到运行中；需要审批或回答时转入上层并释放租约，批准或回答后回到排队。验收通过才完成；无进展、预算用尽或结果不明时交给人工；不可恢复的错误转为失败。排队或等人时收到取消立即结束；运行中或等待工具时收到取消只置标记，执行器在下一个安全点确认取消。</desc>
+<title id="t">图 11-2 任务状态与转换</title><desc id="d">状态按租约分三层。上层无人持有租约：排队、等待人工回答、等待审批。中层由执行器持有租约：运行中、等待工具。下层是终态：完成、交给人工、失败、已取消，进入后不再转换。执行器领取排队任务进入运行中；登记并发出工具调用进入等待工具，结果写回后回到运行中；持有者的租约过期后，另一个执行器可以接手，状态不变、令牌加一；需要审批或回答时转入上层并释放租约，批准或回答后回到排队。验收通过才完成；无进展、预算用尽或结果不明时交给人工；不可恢复的错误转为失败。排队或等人时收到取消立即结束；运行中或等待工具时收到取消只置标记，执行器在下一个安全点确认取消。失败与确认取消要求在途调用都已写回，只从运行中发出；交给人工可以从两种持有状态发出。</desc>
 <defs><filter id="sh" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="1.5" stdDeviation="2" flood-color="#0f172a" flood-opacity="0.08"/></filter><marker id="ah-main" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0.8 L9.5,5 L0,9.2 z" fill="#334155"/></marker><marker id="ah-flow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0.8 L9.5,5 L0,9.2 z" fill="#64748b"/></marker><marker id="ah-loop" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0.8 L9.5,5 L0,9.2 z" fill="#64748b"/></marker><marker id="ah-fail" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0.8 L9.5,5 L0,9.2 z" fill="#dc2626"/></marker><marker id="ah-ok" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0.8 L9.5,5 L0,9.2 z" fill="#0f766e"/></marker><marker id="ah-model" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0.8 L9.5,5 L0,9.2 z" fill="#d97706"/></marker></defs>
 <rect x="0.5" y="0.5" width="999" height="899" rx="18" fill="#f8fafc" stroke="#e2e8f0"/>
 <text x="36.0" y="44.0" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="18" font-weight="600" fill="#475569" text-anchor="start">图 11-2｜任务状态与转换：模型的提议不在箭头上，箭头都是运行时事件</text>
@@ -24,7 +24,7 @@
 <rect x="620" y="390" width="240" height="80" rx="12" fill="#e6f7f4" stroke="#2dd4bf" stroke-width="1.5" filter="url(#sh)"/>
 <text x="740.0" y="420.6" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="18" font-weight="600" fill="#1e293b" text-anchor="middle">等待工具</text>
 <text x="740.0" y="450.3" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="17" font-weight="normal" fill="#475569" text-anchor="middle">waiting_tool</text>
-<text x="176.0" y="514.0" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="17" font-weight="normal" fill="#475569" text-anchor="start">这一层收到取消只置标记，执行器在下一个安全点确认取消。</text>
+<text x="450.0" y="374.0" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="17" font-weight="normal" fill="#475569" text-anchor="start">这一层收到取消只置标记，执行器在安全点确认。</text>
 <rect x="24" y="620" width="952" height="150" rx="16" fill="#fef2f2" fill-opacity="0.55" stroke="#f87171" stroke-width="1.5" stroke-dasharray="8 6"/>
 <rect x="40" y="606" width="61" height="28" rx="14" fill="#ffffff" stroke="#f87171" stroke-width="1.2"/>
 <text x="52.0" y="626.0" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="18" font-weight="600" fill="#b91c1c" text-anchor="start">终态</text>
@@ -49,6 +49,9 @@
 <path d="M616.0,444.0 L438.0,444.0" stroke="#334155" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-main)"/>
 <rect x="483.0" y="453.9" width="84.0" height="24.6" rx="12.2" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
 <text x="525.0" y="470.0" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="17" font-weight="normal" fill="#475569" text-anchor="middle">结果写回</text>
+<path d="M660.0,474.0 L660.0,500.0 Q660.0,508.0 668.0,508.0 L812.0,508.0 Q820.0,508.0 820.0,500.0 L820.0,478.0" stroke="#334155" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-main)"/>
+<rect x="676.6" y="491.9" width="126.8" height="24.6" rx="12.2" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+<text x="740.0" y="508.0" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="17" font-weight="normal" fill="#475569" text-anchor="middle">接手：令牌 +1</text>
 <path d="M400.0,386.0 L400.0,330.0 Q400.0,322.0 408.0,322.0 L767.0,322.0 Q775.0,322.0 775.0,314.0 L775.0,236.0" stroke="#334155" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-main)"/>
 <rect x="633.0" y="305.9" width="84.0" height="24.6" rx="12.2" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
 <text x="675.0" y="322.0" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="17" font-weight="normal" fill="#475569" text-anchor="middle">请求审批</text>
@@ -64,15 +67,15 @@
 <path d="M145.0,474.0 L145.0,656.0" stroke="#0f766e" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-ok)"/>
 <rect x="147.0" y="571.9" width="84.0" height="24.6" rx="12.2" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
 <text x="155.0" y="588.0" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="17" font-weight="normal" fill="#0f766e" text-anchor="start">验收通过</text>
-<path d="M385.0,548.0 L385.0,656.0" stroke="#64748b" stroke-width="2.0" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-flow)"/>
-<rect x="387.0" y="571.9" width="50.0" height="24.6" rx="12.2" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
-<text x="395.0" y="588.0" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="17" font-weight="normal" fill="#475569" text-anchor="start">交接</text>
-<path d="M625.0,548.0 L625.0,656.0" stroke="#dc2626" stroke-width="2.0" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="7 5" marker-end="url(#ah-fail)"/>
-<rect x="627.0" y="571.9" width="50.0" height="24.6" rx="12.2" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
-<text x="635.0" y="588.0" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="17" font-weight="normal" fill="#dc2626" text-anchor="start">失败</text>
-<path d="M825.0,548.0 L825.0,656.0" stroke="#dc2626" stroke-width="2.0" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="7 5" marker-end="url(#ah-fail)"/>
-<rect x="827.0" y="571.9" width="84.0" height="24.6" rx="12.2" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
-<text x="835.0" y="588.0" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="17" font-weight="normal" fill="#dc2626" text-anchor="start">确认取消</text>
+<path d="M325.0,548.0 L325.0,656.0" stroke="#64748b" stroke-width="2.0" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-flow)"/>
+<rect x="327.0" y="571.9" width="50.0" height="24.6" rx="12.2" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+<text x="335.0" y="588.0" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="17" font-weight="normal" fill="#475569" text-anchor="start">交接</text>
+<path d="M410.0,474.0 L410.0,550.0 Q410.0,558.0 418.0,558.0 L817.0,558.0 Q825.0,558.0 825.0,566.0 L825.0,656.0" stroke="#dc2626" stroke-width="2.0" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="7 5" marker-end="url(#ah-fail)"/>
+<path d="M370.0,474.0 L370.0,570.0 Q370.0,578.0 378.0,578.0 L617.0,578.0 Q625.0,578.0 625.0,586.0 L625.0,656.0" stroke="#dc2626" stroke-width="2.0" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="7 5" marker-end="url(#ah-fail)"/>
+<rect x="827.0" y="577.9" width="84.0" height="24.6" rx="12.2" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+<text x="835.0" y="594.0" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="17" font-weight="normal" fill="#dc2626" text-anchor="start">确认取消</text>
+<rect x="627.0" y="583.9" width="50.0" height="24.6" rx="12.2" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+<text x="635.0" y="600.0" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="17" font-weight="normal" fill="#dc2626" text-anchor="start">失败</text>
 <path d="M948.0,270.0 L948.0,656.0" stroke="#dc2626" stroke-width="2.0" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="7 5" marker-end="url(#ah-fail)"/>
 <rect x="811.0" y="275.9" width="135.0" height="24.6" rx="12.2" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
 <text x="938.0" y="292.0" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="17" font-weight="normal" fill="#dc2626" text-anchor="end">取消：立即结束</text>

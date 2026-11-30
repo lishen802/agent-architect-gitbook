@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"reflect"
 	"sync"
 	"time"
 )
@@ -38,6 +39,12 @@ var (
 	ErrTenantBusy      = errors.New("tenant_concurrency_limit")
 	ErrNeedsToken      = errors.New("owner_event_needs_token")
 	ErrNotHeld         = errors.New("not_held")
+	// Guards of the write entry (see guard below).
+	ErrProtected          = errors.New("protected_field")
+	ErrCancelSeen         = errors.New("cancel_requested")
+	ErrNoCancelRequest    = errors.New("no_cancel_request")
+	ErrSideEffectInFlight = errors.New("side_effect_in_flight")
+	ErrReadsInFlight      = errors.New("reads_in_flight")
 )
 
 // Event is the execution record written in the same commit as the state change.
@@ -69,6 +76,9 @@ type Store struct {
 	events      []Event
 	nextID      int
 	ToolLimit   int
+	// afterRead, if set, runs in Retry between reading the task and writing
+	// it. Tests use it to inject a competing write at a fixed point.
+	afterRead func(attempt int)
 }
 
 func NewStore(c *Clock) *Store {
@@ -127,10 +137,14 @@ func (s *Store) Get(tenant, id string) (*Task, error) {
 	return t.Clone(), nil
 }
 
+// heldCount counts the tenant's tasks in Held() states, whether or not the
+// lease has expired. A task whose holder stalled still occupies its slot until
+// it is reclaimed or ends, so a stalled holder plus a new claim can never
+// exceed the limit; reclaiming replaces the holder and does not add a task.
 func (s *Store) heldCount(tenant string) int {
 	n := 0
 	for _, t := range s.tasks[tenant] {
-		if t.Status.Held() && s.clock.Now().Before(t.Lease.Expires) {
+		if t.Status.Held() {
 			n++
 		}
 	}
@@ -243,6 +257,11 @@ func (s *Store) Update(tenant, id string, expect, token int64, actor string, m M
 	if r.owner && token == 0 {
 		return nil, ErrNeedsToken
 	}
+	// The guard runs before the table so that, for example, a cancel_ack
+	// during an in-flight rollback reports side_effect_in_flight.
+	if err := guard(cur, next, ev); err != nil {
+		return nil, err
+	}
 	to, err := Next(cur.Status, ev)
 	if err != nil {
 		return nil, err
@@ -255,6 +274,66 @@ func (s *Store) Update(tenant, id string, expect, token int64, actor string, m M
 	s.tasks[tenant][id] = next
 	s.appendEvent(next, ev, cur.Status, actor, token, detail)
 	return next.Clone(), nil
+}
+
+// guard holds the rules that every write must satisfy whoever wrote the
+// mutation. Identity and control fields are written only by the store itself;
+// the cancel protocol and in-flight calls are checked here, not left to each
+// worker's discipline.
+func guard(cur, next *Task, ev string) error {
+	owner := transitions[ev].owner
+	switch {
+	case next.TenantID != cur.TenantID || next.ID != cur.ID || next.Key != cur.Key || next.Goal != cur.Goal:
+		return fmt.Errorf("%w: identity", ErrProtected)
+	case next.Status != cur.Status || next.Version != cur.Version:
+		return fmt.Errorf("%w: status/version", ErrProtected)
+	case next.Lease != cur.Lease:
+		return fmt.Errorf("%w: lease", ErrProtected)
+	case next.ToolCallLimit != cur.ToolCallLimit:
+		return fmt.Errorf("%w: tool_call_limit", ErrProtected)
+	case next.ToolCallsUsed < cur.ToolCallsUsed || (next.ToolCallsUsed > cur.ToolCallsUsed && ev != EvToolStarted):
+		return fmt.Errorf("%w: tool_calls_used only grows, when calls are recorded", ErrProtected)
+	case cur.CancelRequested && !next.CancelRequested:
+		return fmt.Errorf("%w: cancel_requested cannot be cleared", ErrProtected)
+	case (next.CancelRequested != cur.CancelRequested || next.CancelReason != cur.CancelReason) && ev != EvCancelRequest:
+		return fmt.Errorf("%w: only cancel_request sets the cancel flag", ErrProtected)
+	case !owner && (!samePending(cur.Pending, next.Pending) || !sameEvidence(cur.Evidence, next.Evidence)):
+		return fmt.Errorf("%w: only the lease holder records calls and observations", ErrProtected)
+	}
+	// Cancel protocol: once the flag is set, nothing new may start or finish
+	// successfully; acknowledging needs a request to acknowledge.
+	if cur.CancelRequested {
+		switch ev {
+		case EvToolStarted, EvAccept, EvRequestApproval, EvAskHuman:
+			return fmt.Errorf("%w: %s refused", ErrCancelSeen, ev)
+		}
+	}
+	if ev == EvCancelAck && !cur.CancelRequested {
+		return ErrNoCancelRequest
+	}
+	// Ending a task while calls are in flight would lose their results: a
+	// side effect must be written back first (or the task handed off when the
+	// result is unknown); read-only calls must be recorded, e.g. as aborted.
+	switch ev {
+	case EvAccept, EvFail, EvCancelAck:
+		for _, p := range cur.Pending {
+			if !p.ReadOnly {
+				return fmt.Errorf("%w: %s", ErrSideEffectInFlight, p.OpID)
+			}
+		}
+		if len(cur.Pending) > 0 {
+			return fmt.Errorf("%w: %d call(s)", ErrReadsInFlight, len(cur.Pending))
+		}
+	}
+	return nil
+}
+
+func samePending(a, b []PendingAction) bool {
+	return len(a) == len(b) && (len(a) == 0 || reflect.DeepEqual(a, b))
+}
+
+func sameEvidence(a, b []Observation) bool {
+	return len(a) == len(b) && (len(a) == 0 || reflect.DeepEqual(a, b))
 }
 
 // UnsafePut overwrites the stored task without any version or token check.
@@ -288,6 +367,9 @@ func (s *Store) Retry(tenant, id string, token int64, actor string, attempts int
 		t, err := s.Get(tenant, id)
 		if err != nil {
 			return nil, i, err
+		}
+		if s.afterRead != nil {
+			s.afterRead(i)
 		}
 		nt, err := s.Update(tenant, id, t.Version, token, actor, m)
 		if err == nil {

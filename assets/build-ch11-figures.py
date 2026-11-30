@@ -3,10 +3,10 @@ from figlib import Figure, SUB, MUTED, chip, text_width
 
 
 def source_of_truth():
-    f = Figure(1000, 950, '图 11-1 任务记录是唯一的事实来源',
+    f = Figure(1000, 985, '图 11-1 任务记录是唯一的事实来源',
                '上排是三类写入方：模型只返回提议，经系统校验后由持有租约的执行器转成所有者事件，带令牌写入；'
                '值班人员与外部系统发出取消、补充、批准等外部事件，不带令牌。所有写入都经过唯一写入口：核对读取时的版本，'
-               '所有者事件核对当前租约令牌，查转换表，通过后版本加一，并在同一次提交中写一条执行记录。'
+               '所有者事件核对当前租约令牌，检查写入规则（身份与控制字段不可改、取消协议、在途调用），查转换表，通过后版本加一，并在同一次提交中写一条执行记录。'
                '中间是任务记录的四组字段：身份、内容、进行中的动作、控制字段。下排是从任务记录读出的投影：'
                '模型上下文、值班界面与审批卡片、审计与回放；投影只读，不能回写任务记录。',
                label='图 11-1｜任务记录是唯一的事实来源：谁能写、经过哪里、谁来读')
@@ -19,14 +19,15 @@ def source_of_truth():
     gate = f.card(150, 262, 700, '唯一写入口 Update', [
         '1 版本等于读取时的版本，否则冲突，重读后重新判断',
         '2 所有者事件：令牌必须是当前租约的令牌',
-        '3 转换表允许这次状态变化',
-        '4 版本加一，执行记录在同一次提交中写入'], kind='code', h=164, tsize=19, align='left')
+        '3 写入规则：身份与控制字段不变；取消协议；在途调用',
+        '4 转换表允许这次状态变化',
+        '5 版本加一，执行记录在同一次提交中写入'], kind='code', h=198, tsize=19, align='left')
     assert gate['x'] < ex['cx'] < gate['r'] and gate['x'] < hu['cx'] < gate['r'], '两支写入箭头应落在写入口上'
     f.arrow((ex['cx'], ex['b'] + 4), (ex['cx'], gate['y'] - 8), style='main')
     f.pill(ex['cx'] + 12, (ex['b'] + gate['y']) / 2 + 6, '所有者事件 + 令牌', anchor='start')
     f.arrow((hu['cx'], hu['b'] + 4), (hu['cx'], gate['y'] - 8), style='main')
     f.pill(hu['cx'] - 12, (hu['b'] + gate['y']) / 2 + 6, '外部事件', anchor='end')
-    GY = 490
+    GY = 520
     f.group(40, GY, 920, 186, '任务记录（事实来源）', kind='state')
     cols = [('身份', ['TaskID、TenantID', '业务键 Key']),
             ('内容', ['Goal、Facts', 'Evidence（观察）']),
@@ -36,7 +37,7 @@ def source_of_truth():
     assert cs[-1]['r'] < 940
     f.arrow((gate['cx'], gate['b'] + 4), (gate['cx'], GY - 8), style='main')
     f.pill(gate['cx'] + 12, (gate['b'] + GY) / 2 + 6, '提交', anchor='start')
-    PY = 752
+    PY = 782
     outs = [('模型上下文', ['按第 8 章信封投影'], 'model'),
             ('值班界面与审批卡片', ['状态、待批动作、证据'], 'human'),
             ('审计与回放', ['读执行记录：谁、何时、', '凭哪个令牌改了什么'], 'state')]
@@ -44,9 +45,10 @@ def source_of_truth():
     for p in ps:
         f.arrow((p['cx'], GY + 186 + 4), (p['cx'], PY - 8), style='loop')
     f.pill((ps[0]['cx'] + ps[1]['cx']) / 2, (GY + 186 + PY) / 2 + 6, '只读投影，不回写')
-    assert ps[0]['b'] + 30 < 894 - 13, '图例应与下排卡片留出间距'
-    f.legend(36, 894, ['model', 'code', 'human', 'state'])
-    f.legend(36, 924, [], extra=[('main', '写入'), ('model', '模型提议'), ('loop', '读取')], neutral=False)
+    assert ps[0]['b'] + 30 < 924 - 13, '图例应与下排卡片留出间距'
+    assert gate['b'] + 40 < GY, '写入口与任务记录之间要留出“提交”标签'
+    f.legend(36, 924, ['model', 'code', 'human', 'state'])
+    f.legend(36, 954, [], extra=[('main', '写入'), ('model', '模型提议'), ('loop', '读取')], neutral=False)
     f.save('11-source-of-truth.svg')
 
 
@@ -54,9 +56,10 @@ def state_machine():
     f = Figure(1000, 900, '图 11-2 任务状态与转换',
                '状态按租约分三层。上层无人持有租约：排队、等待人工回答、等待审批。中层由执行器持有租约：运行中、等待工具。'
                '下层是终态：完成、交给人工、失败、已取消，进入后不再转换。执行器领取排队任务进入运行中；登记并发出工具调用进入等待工具，'
-               '结果写回后回到运行中；需要审批或回答时转入上层并释放租约，批准或回答后回到排队。验收通过才完成；'
+               '结果写回后回到运行中；持有者的租约过期后，另一个执行器可以接手，状态不变、令牌加一；需要审批或回答时转入上层并释放租约，批准或回答后回到排队。验收通过才完成；'
                '无进展、预算用尽或结果不明时交给人工；不可恢复的错误转为失败。排队或等人时收到取消立即结束；'
-               '运行中或等待工具时收到取消只置标记，执行器在下一个安全点确认取消。',
+               '运行中或等待工具时收到取消只置标记，执行器在下一个安全点确认取消。失败与确认取消要求在途调用都已写回，只从运行中发出；'
+               '交给人工可以从两种持有状态发出。',
                label='图 11-2｜任务状态与转换：模型的提议不在箭头上，箭头都是运行时事件')
     # 上层：无人持有租约
     B1, B2, B3 = 84, 344, 620
@@ -68,7 +71,9 @@ def state_machine():
     f.group(24, B2, 952, 200, '执行器持有租约', kind='code')
     ru = f.card(60, B2 + 46, 370, '运行中', ['running'], kind='code', h=80, tsize=18)
     wt = f.card(620, B2 + 46, 240, '等待工具', ['waiting_tool'], kind='external', h=80, tsize=18)
-    f.text(176, B2 + 170, '这一层收到取消只置标记，执行器在下一个安全点确认取消。', 17, SUB, maxw=780)
+    note = '这一层收到取消只置标记，执行器在安全点确认。'
+    nx = 450
+    f.text(nx, B2 + 30, note, 17, SUB, maxw=480)
     # 下层：终态
     f.group(24, B3, 952, 150, '终态', kind='risk')
     tw, tx = 210, [40, 280, 520, 760]
@@ -86,6 +91,12 @@ def state_machine():
     f.pill((ru['r'] + wt['x']) / 2, y1 - 14, '登记并发出')
     f.arrow((wt['x'] - 4, y2), (ru['r'] + 8, y2), style='main')
     f.pill((ru['r'] + wt['x']) / 2, y2 + 26, '结果写回')
+    # 接手：租约过期后另一个执行器领取，状态不变、令牌加一（两种持有状态都适用，以等待工具为例）
+    xl, xr2, yr = wt['x'] + 40, wt['r'] - 40, B2 + 164
+    f.arrow((xl, wt['b'] + 4), (xl, yr), (xr2, yr), (xr2, wt['b'] + 8), style='main', rounded=8,
+            towards=(xr2, wt['cy']))
+    f.pill((xl + xr2) / 2, yr, '接手：令牌 +1')
+    assert yr + 13 < B2 + 200, '接手自环应留在持有层内'
     # 请求审批、请求回答：从运行中顶边出发，走两层之间的通道
     ya, yn = B2 - 22, B2 - 52
     xa, xn = ru['r'] - 30, ru['r'] - 80
@@ -111,10 +122,23 @@ def state_machine():
     f.arrow((co['cx'], ru['b'] + 4), (co['cx'], co['y'] - 8), style='ok')
     yl = (gb + B3) / 2 + 6
     f.pill(co['cx'] + 10, yl, '验收通过', color='#0f766e', anchor='start')
-    for card, text, style in ((ho, '交接', 'flow'), (fa, '失败', 'fail'), (ca, '确认取消', 'fail')):
-        x = card['cx'] if card is not ca else card['cx'] - 40
-        f.arrow((x, gb + 4), (x, card['y'] - 8), style=style)
-        f.pill(x + 10, yl, text, color='#dc2626' if style == 'fail' else SUB, anchor='start')
+    # 交接：运行中或等待工具都可以（结果不明时也交给人工），从持有层整体引出
+    xh = ho['cx'] - 60
+    f.arrow((xh, gb + 4), (xh, ho['y'] - 8), style='flow')
+    f.pill(xh + 10, yl, '交接', anchor='start')
+    # 失败、确认取消：要求在途调用都已写回，所以只从运行中出发
+    xc, xf = ru['r'] - 20, ru['r'] - 60
+    yc, yf = gb + 14, gb + 34
+    xcd, xfd = ca['cx'] - 40, fa['cx']
+    f.arrow((xc, ru['b'] + 4), (xc, yc), (xcd, yc), (xcd, ca['y'] - 8), style='fail', rounded=8,
+            towards=(xcd, ca['cy']))
+    f.arrow((xf, ru['b'] + 4), (xf, yf), (xfd, yf), (xfd, fa['y'] - 8), style='fail', rounded=8,
+            towards=(xfd, fa['cy']))
+    f.pill(xcd + 10, yl + 6, '确认取消', color='#dc2626', anchor='start')
+    f.pill(xfd + 10, yl + 12, '失败', color='#dc2626', anchor='start')
+    assert xh < xf < xc < ru['r'] and co['cx'] < xh, '四支向下的线从左到右依次排开，互不交叉'
+    assert yc + 12 < yf and yf + 26 < B3, '两条横线之间与终态层之间要留出间距'
+    assert nx > xa + 20 and nx + text_width(note, 17) < 960, '说明文字应避开请求审批的竖线'
     # 排队或等人时取消：沿右侧直接结束
     xr = 948
     f.arrow((xr, B1 + 182 + 4), (xr, ca['y'] - 8), style='fail', towards=(ca['cx'] + 80, ca['cy']))

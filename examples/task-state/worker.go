@@ -110,19 +110,35 @@ func (r *Reader) Do(ctx context.Context, p PendingAction) Result {
 }
 
 // RunParallel runs independent read-only calls with at most limit in flight.
-// Calls start in proposal order; results are returned in proposal order no
-// matter which finishes first. It returns only after every goroutine has
+// Slots are acquired in proposal order, but which goroutine actually starts
+// first is up to the scheduler; results are returned in proposal order no
+// matter which finishes first. A call whose step was cancelled before it got
+// a slot is never started. RunParallel returns only after every goroutine has
 // exited, so no call outlives the step that started it.
 func RunParallel(ctx context.Context, calls []PendingAction, limit int,
 	do func(context.Context, PendingAction) Result) []Result {
 	results := make([]Result, len(calls))
 	sem := make(chan struct{}, limit)
 	var wg sync.WaitGroup
+	notStarted := func(c PendingAction) Result {
+		return Result{OpID: c.OpID, Tool: c.Tool, Status: "aborted", Text: "cancelled before start"}
+	}
 	for i, c := range calls {
+		// select picks at random when both cases are ready, so check the
+		// context before waiting and again after getting a slot.
+		if ctx.Err() != nil {
+			results[i] = notStarted(c)
+			continue
+		}
 		select {
 		case sem <- struct{}{}:
 		case <-ctx.Done():
-			results[i] = Result{OpID: c.OpID, Tool: c.Tool, Status: "aborted", Text: "cancelled before start"}
+			results[i] = notStarted(c)
+			continue
+		}
+		if ctx.Err() != nil {
+			<-sem
+			results[i] = notStarted(c)
 			continue
 		}
 		wg.Add(1)
@@ -199,8 +215,6 @@ func (c *ChangeService) Lookup(opID string) (string, bool) {
 
 // ---- worker -------------------------------------------------------------
 
-var ErrCancelSeen = errors.New("cancel_requested")
-
 // Worker is one executor process. It keeps only a cached copy of the task;
 // the store is the source of truth, and every write goes through Update.
 type Worker struct {
@@ -259,17 +273,14 @@ type CallSpec struct {
 	Args map[string]string
 }
 
-// StartReads is a safe point: it refuses to start if cancel was requested,
-// reserves tool budget for the calls it launches, and records each call with
-// an operation ID before anything runs.
+// StartReads is a safe point: the write entry refuses tool_started once
+// cancel was requested; otherwise it reserves tool budget for the calls it
+// launches and records each call with an operation ID before anything runs.
 func (w *Worker) StartReads(specs []CallSpec) ([]PendingAction, []string, error) {
 	var launched []PendingAction
 	var rejected []string
 	_, err := w.write(func(t *Task) (string, string, error) {
 		launched, rejected = nil, nil
-		if t.CancelRequested {
-			return "", "", ErrCancelSeen
-		}
 		avail := t.ToolCallLimit - t.ToolCallsUsed
 		for i, s := range specs {
 			if i >= avail {
@@ -290,7 +301,10 @@ func (w *Worker) StartReads(specs []CallSpec) ([]PendingAction, []string, error)
 		}
 		return EvToolStarted, d, nil
 	})
-	return launched, rejected, err
+	if err != nil {
+		return nil, nil, err // nothing was recorded, so nothing may be launched
+	}
+	return launched, rejected, nil
 }
 
 // FinishReads writes results as observations in proposal order. Only "ok"
@@ -325,12 +339,10 @@ func (w *Worker) FinishReads(results []Result) error {
 	return err
 }
 
-// AckCancel ends the task at a safe point.
+// AckCancel ends the task at a safe point. The write entry refuses it when no
+// cancel was requested or a call is still in flight.
 func (w *Worker) AckCancel(detail string) error {
 	_, err := w.write(func(t *Task) (string, string, error) {
-		if !t.CancelRequested {
-			return "", "", errors.New("no cancel request")
-		}
 		t.Outcome = "cancelled: " + t.CancelReason
 		if detail != "" {
 			t.Outcome += "; " + detail
@@ -340,20 +352,22 @@ func (w *Worker) AckCancel(detail string) error {
 	return err
 }
 
-// Accept completes the task; acceptance itself is chapter 10's job.
+// Accept completes the task; acceptance itself is chapter 10's job. The write
+// entry refuses it once cancel was requested: completion and cancellation
+// race, and whichever commits first decides.
 func (w *Worker) Accept(outcome string) error {
 	_, err := w.write(func(t *Task) (string, string, error) {
-		if t.CancelRequested {
-			return "", "", ErrCancelSeen
-		}
 		t.Outcome = outcome
 		return EvAccept, outcome, nil
 	})
 	return err
 }
 
-// RequestApproval parks the task for a human and releases the lease.
-func (w *Worker) RequestApproval(tool, sig string) error {
+// RequestApproval parks the task for a human and releases the lease. The
+// signature is derived from the tool and its arguments, so what is approved
+// is exactly what will be sent.
+func (w *Worker) RequestApproval(tool string, args map[string]string) error {
+	sig := signature(tool, args)
 	_, err := w.write(func(t *Task) (string, string, error) {
 		var ev []string
 		for _, o := range t.Evidence {
@@ -361,20 +375,18 @@ func (w *Worker) RequestApproval(tool, sig string) error {
 				ev = append(ev, o.ID)
 			}
 		}
-		t.PendingApproval = &PendingApproval{Tool: tool, Signature: sig, Evidence: ev}
+		t.PendingApproval = &PendingApproval{Tool: tool, Args: copyArgs(args), Signature: sig, Evidence: ev}
 		return EvRequestApproval, sig, nil
 	})
 	return err
 }
 
 // StartApproved records the approved action as pending before sending it.
-// This is the last safe point at which a cancel request can still win.
+// This is the last safe point at which a cancel request can still win: the
+// write entry refuses tool_started once the flag is set.
 func (w *Worker) StartApproved() (PendingAction, error) {
 	var p PendingAction
 	_, err := w.write(func(t *Task) (string, string, error) {
-		if t.CancelRequested {
-			return "", "", ErrCancelSeen
-		}
 		if t.ApprovedAction == nil {
 			return "", "", errors.New("no approved action")
 		}
@@ -385,7 +397,10 @@ func (w *Worker) StartApproved() (PendingAction, error) {
 		t.ApprovedAction = nil
 		return EvToolStarted, "side effect " + p.OpID + " recorded before send", nil
 	})
-	return p, err
+	if err != nil {
+		return PendingAction{}, err
+	}
+	return p, nil
 }
 
 // FinishAction records the result of a side-effecting call.
@@ -441,8 +456,10 @@ func GrantApproval(s *Store, tenant, id, actor string) (*Task, int, error) {
 		if t.PendingApproval == nil {
 			return "", "", errors.New("nothing to approve")
 		}
+		// The approved action is copied from the request, so the arguments
+		// sent are the ones the human saw. Binding and expiry: chapter 12.
 		a := PendingAction{OpID: t.NewOpID(), Tool: t.PendingApproval.Tool,
-			Args: map[string]string{"service": "payment-api", "version": "v1.8.3"}}
+			Args: copyArgs(t.PendingApproval.Args)}
 		t.ApprovedAction = &a
 		t.PendingApproval = nil
 		return EvApprovalGranted, "approved " + a.OpID, nil
@@ -456,13 +473,21 @@ func Supplement(s *Store, tenant, id, actor, key, value string) (*Task, int, err
 	})
 }
 
-// worldTools are the teaching fixtures, consistent with chapter 10's O1–O5.
+func signature(tool string, args map[string]string) string {
+	parts := make([]string, 0, len(args))
+	for _, k := range sortedKeys(args) {
+		parts = append(parts, k+"="+args[k])
+	}
+	return tool + "(" + strings.Join(parts, ",") + ")"
+}
+
+// worldTools are the teaching fixtures; tool names and facts follow chapter 10.
 var worldTools = map[string]ReadTool{
-	"metric_by_instance": {Fact: "error_by_instance", Value: "pay-7 23.0%, pay-9 22.6%, others <= 0.3%",
+	"query_service_metric": {Fact: "error_by_instance", Value: "pay-7 23.0%, pay-9 22.6%, others <= 0.3%",
 		Text: "error rate by instance: pay-7 23.0%, pay-9 22.6%, other 7 <= 0.3%"},
-	"deploy_history": {Fact: "deploy_scope", Value: "v1.8.3 canary on pay-7, pay-9 at 09:58",
+	"list_service_releases": {Fact: "deploy_scope", Value: "v1.8.3 canary on pay-7, pay-9 at 09:58",
 		Text: "09:58 v1.8.3 canary to pay-7, pay-9"},
-	"dependency_health": {Fact: "dependency_health", Value: "ledger p99 120ms, errors 0.1%",
+	"query_dependency_health": {Fact: "dependency_health", Value: "ledger p99 120ms, errors 0.1%",
 		Text: "ledger server p99 120ms, error rate 0.1%"},
 }
 

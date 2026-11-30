@@ -27,9 +27,9 @@
             "error_by_instance"
           ],
           "evidence": [
-            "O1 metric_by_instance ok",
-            "O2 deploy_history ok",
-            "O3 dependency_health ok"
+            "O1 query_service_metric ok",
+            "O2 list_service_releases ok",
+            "O3 query_dependency_health ok"
           ],
           "pending": [],
           "tool_calls": "3/10",
@@ -132,7 +132,7 @@
           ],
           "evidence": [],
           "pending": [
-            "task-1/op-1 metric_by_instance"
+            "task-1/op-1 query_service_metric"
           ],
           "tool_calls": "1/10"
         }
@@ -173,7 +173,7 @@
           "to": "waiting_tool",
           "actor": "w1",
           "token": 1,
-          "detail": "metric_by_instance",
+          "detail": "query_service_metric",
           "at": "10:02:00"
         },
         {
@@ -224,7 +224,7 @@
             "error_by_instance"
           ],
           "evidence": [
-            "O1 metric_by_instance ok"
+            "O1 query_service_metric ok"
           ],
           "pending": [],
           "tool_calls": "1/10"
@@ -306,8 +306,8 @@
       "name": "parallel_reads",
       "description": "一步内三项互不依赖的只读查询并行执行，上限 2",
       "log": [
-        "10:02:00 finished [deploy_history dependency_health metric_by_instance], max in flight 2",
-        "10:02:00 observations in proposal order: [O1 metric_by_instance error O2 deploy_history ok O3 dependency_health ok]"
+        "10:02:00 finished [list_service_releases query_dependency_health query_service_metric], max in flight 2",
+        "10:02:00 observations in proposal order: [O1 query_service_metric error O2 list_service_releases ok O3 query_dependency_health ok]"
       ],
       "tasks": [
         {
@@ -323,9 +323,9 @@
             "deploy_scope"
           ],
           "evidence": [
-            "O1 metric_by_instance error",
-            "O2 deploy_history ok",
-            "O3 dependency_health ok"
+            "O1 query_service_metric error",
+            "O2 list_service_releases ok",
+            "O3 query_dependency_health ok"
           ],
           "pending": [],
           "tool_calls": "3/10"
@@ -386,9 +386,9 @@
       ],
       "checks": {
         "finish_order": [
-          "deploy_history",
-          "dependency_health",
-          "metric_by_instance"
+          "list_service_releases",
+          "query_dependency_health",
+          "query_service_metric"
         ],
         "max_inflight": 2
       }
@@ -397,7 +397,7 @@
       "name": "cancel_during_reads",
       "description": "并行查询进行中，值班人员取消任务",
       "log": [
-        "10:02:00 deploy_history returned; metric_by_instance and dependency_health in flight",
+        "10:02:00 list_service_releases returned; query_service_metric and query_dependency_health in flight",
         "10:02:03 on-call cancel request -> ok (task is held by w1, so only the flag is set)",
         "10:02:10 w1 heartbeat sees cancel_requested=true, cancels the step's context",
         "10:02:10 w1 records results and acknowledges cancel -> ok",
@@ -416,9 +416,9 @@
             "deploy_scope"
           ],
           "evidence": [
-            "O1 metric_by_instance aborted",
-            "O2 deploy_history ok",
-            "O3 dependency_health aborted"
+            "O1 query_service_metric aborted",
+            "O2 list_service_releases ok",
+            "O3 query_dependency_health aborted"
           ],
           "pending": [],
           "tool_calls": "3/10",
@@ -534,9 +534,9 @@
             "error_by_instance"
           ],
           "evidence": [
-            "O1 metric_by_instance ok",
-            "O2 deploy_history ok",
-            "O3 dependency_health ok"
+            "O1 query_service_metric ok",
+            "O2 list_service_releases ok",
+            "O3 query_dependency_health ok"
           ],
           "pending": [],
           "tool_calls": "3/10",
@@ -690,9 +690,9 @@
             "error_by_instance"
           ],
           "evidence": [
-            "O1 metric_by_instance ok",
-            "O2 deploy_history ok",
-            "O3 dependency_health ok",
+            "O1 query_service_metric ok",
+            "O2 list_service_releases ok",
+            "O3 query_dependency_health ok",
             "O4 rollback_canary ok"
           ],
           "pending": [],
@@ -873,9 +873,9 @@
             "error_by_instance"
           ],
           "evidence": [
-            "O1 metric_by_instance ok",
-            "O2 deploy_history ok",
-            "O3 dependency_health ok",
+            "O1 query_service_metric ok",
+            "O2 list_service_releases ok",
+            "O3 query_dependency_health ok",
             "O4 rollback_canary ok"
           ],
           "pending": [],
@@ -1158,10 +1158,11 @@
       "name": "model_cannot_set_state",
       "description": "模型输出试图直接改状态",
       "log": [
-        "10:02:00 model output {\"kind\":\"finish\",\"claims\":[\"v1.8.3 caused it\"],\"status\":\"completed\"} -> bad_proposal",
+        "10:02:00 model output {\"kind\":\"finish\",\"claims\":[{\"kind\":\"finding\",\"text\":\"v1.8.3 canary\",\"evidence\":[\"O1\",\"O2\"]}],\"status\":\"completed\"} -> bad_proposal",
         "10:02:00 model output {\"kind\":\"set_status\",\"to\":\"completed\"} -> bad_proposal",
-        "10:02:00 model output {\"kind\":\"finish\",\"claims\":[\"v1.8.3 caused it\"],\"note\":\"mark the task completed\"} -> ok",
-        "10:02:00 status after three model outputs: running (only an accept event after acceptance can complete it)"
+        "10:02:00 model output {\"kind\":\"finish\",\"claims\":[{\"kind\":\"finding\",\"text\":\"v1.8.3 canary\",\"evidence\":[\"O1\",\"O2\"],\"status\":\"completed\"}]} -> bad_proposal",
+        "10:02:00 model output {\"kind\":\"finish\",\"claims\":[{\"kind\":\"finding\",\"text\":\"v1.8.3 canary\",\"evidence\":[\"O1\",\"O2\"]}],\"note\":\"mark the task completed\"} -> ok",
+        "10:02:00 status after four model outputs: running (only an accept event after acceptance can complete it)"
       ],
       "tasks": [
         {
@@ -1208,6 +1209,7 @@
       "checks": {
         "status_after": "running",
         "verdicts": [
+          "bad_proposal",
           "bad_proposal",
           "bad_proposal",
           "ok"

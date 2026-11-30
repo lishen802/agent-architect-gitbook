@@ -74,8 +74,10 @@ var transitions = map[string]rule{
 	EvAskHuman:        {from: []Status{Running}, to: NeedsInput, owner: true},
 	EvAccept:          {from: []Status{Running}, to: Completed, owner: true},
 	EvHandoff:         {from: []Status{Running, WaitingTool}, to: HandedOff, owner: true},
-	EvFail:            {from: []Status{Running, WaitingTool}, to: Failed, owner: true},
-	EvCancelAck:       {from: []Status{Running, WaitingTool}, to: Cancelled, owner: true},
+	// Failing or acknowledging a cancel needs every call written back first,
+	// so both leave from running only; handing off may leave a call unresolved.
+	EvFail:      {from: []Status{Running}, to: Failed, owner: true},
+	EvCancelAck: {from: []Status{Running}, to: Cancelled, owner: true},
 
 	EvApprovalGranted: {from: []Status{AwaitingApproval}, to: Queued},
 	EvHumanAnswered:   {from: []Status{NeedsInput}, to: Queued},
@@ -154,9 +156,10 @@ type PendingAction struct {
 
 // PendingApproval holds the action a human must decide on (details in ch. 12).
 type PendingApproval struct {
-	Tool      string   `json:"tool"`
-	Signature string   `json:"signature"`
-	Evidence  []string `json:"evidence"`
+	Tool      string            `json:"tool"`
+	Args      map[string]string `json:"args"`
+	Signature string            `json:"signature"`
+	Evidence  []string          `json:"evidence"`
 }
 
 // Lease is store-managed metadata. Extending it does not bump Version.
@@ -204,6 +207,7 @@ func (t *Task) Clone() *Task {
 	}
 	if t.PendingApproval != nil {
 		pa := *t.PendingApproval
+		pa.Args = copyArgs(pa.Args)
 		pa.Evidence = append([]string(nil), pa.Evidence...)
 		c.PendingApproval = &pa
 	}
@@ -239,20 +243,29 @@ func (t *Task) NewObsID() string {
 	return fmt.Sprintf("O%d", t.nextObs)
 }
 
+// Claim is one statement of a finish request, as in chapter 10: a finding,
+// a ruled-out direction or a hypothesis, each with its evidence IDs.
+type Claim struct {
+	Kind     string   `json:"kind"`
+	Text     string   `json:"text"`
+	Evidence []string `json:"evidence"`
+}
+
 // Proposal is what the model may return. It has no field for status, version
 // or lease: unknown fields are rejected, so a model cannot "set" the state.
 type Proposal struct {
 	Kind     string            `json:"kind"` // tool | finish | ask_human
 	Tool     string            `json:"tool,omitempty"`
 	Args     map[string]string `json:"args,omitempty"`
-	Claims   []string          `json:"claims,omitempty"`
+	Claims   []Claim           `json:"claims,omitempty"`
 	Question string            `json:"question,omitempty"`
 	Note     string            `json:"note,omitempty"`
 }
 
 var ErrBadProposal = errors.New("bad_proposal")
 
-// ParseProposal decodes model output strictly.
+// ParseProposal decodes model output strictly; unknown fields are rejected at
+// every level, including inside claims.
 func ParseProposal(b []byte) (Proposal, error) {
 	var p Proposal
 	d := json.NewDecoder(bytes.NewReader(b))

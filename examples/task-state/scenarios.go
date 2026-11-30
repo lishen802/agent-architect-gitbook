@@ -76,7 +76,8 @@ func errName(err error) string {
 		return "ok"
 	}
 	for _, e := range []error{ErrLeaseHeld, ErrFenced, ErrLeaseExpired, ErrVersionConflict, ErrNotFound,
-		ErrTenantBusy, ErrNotClaimable, ErrNotHeld, ErrStaleToken, ErrCancelSeen, ErrIllegalTransition, ErrBadProposal} {
+		ErrTenantBusy, ErrNotClaimable, ErrNotHeld, ErrStaleToken, ErrCancelSeen, ErrIllegalTransition, ErrBadProposal,
+		ErrProtected, ErrNoCancelRequest, ErrSideEffectInFlight, ErrReadsInFlight} {
 		if errors.Is(err, e) {
 			return e.Error()
 		}
@@ -121,7 +122,7 @@ func scenarioDuplicateDelivery() *Outcome {
 	err2 := w2.Claim(t2.ID)
 	r.logf("w2 claim -> %s", errName(err2))
 	rd := NewReader(worldTools)
-	calls, _, _ := w1.StartReads(reads("metric_by_instance", "deploy_history", "dependency_health"))
+	calls, _, _ := w1.StartReads(reads("query_service_metric", "list_service_releases", "query_dependency_health"))
 	res := RunParallel(context.Background(), calls, 3, rd.Do)
 	_ = w1.FinishReads(res)
 	_ = w1.Accept("report accepted (acceptance per chapter 10)")
@@ -147,7 +148,7 @@ func boolCount(bs ...bool) int {
 func scenarioLostUpdate() *Outcome {
 	r := newRun("lost_update", "执行器登记一次查询的同时，值班人员补充一条事实")
 	recordCall := func(t *Task) {
-		t.Pending = append(t.Pending, PendingAction{OpID: t.NewOpID(), Tool: "metric_by_instance", ReadOnly: true})
+		t.Pending = append(t.Pending, PendingAction{OpID: t.NewOpID(), Tool: "query_service_metric", ReadOnly: true})
 		t.ToolCallsUsed++
 	}
 	addNote := func(t *Task) {
@@ -173,7 +174,7 @@ func scenarioLostUpdate() *Outcome {
 	r.logf("w1 and on-call both read v%d", seen)
 	_, errW := r.s.Update(tenantA, t.ID, seen, w.Token, "w1", func(t *Task) (string, string, error) {
 		recordCall(t)
-		return EvToolStarted, "metric_by_instance", nil
+		return EvToolStarted, "query_service_metric", nil
 	})
 	r.logf("w1 records a pending call, expect v%d -> %s", seen, errName(errW))
 	_, errH := r.s.Update(tenantA, t.ID, seen, 0, "oncall", func(t *Task) (string, string, error) {
@@ -197,7 +198,7 @@ func scenarioStaleOwner() *Outcome {
 	w2 := &Worker{Name: "w2", S: r.s, Tenant: tenantA}
 	_ = w1.Claim(t.ID)
 	r.logf("w1 claim token=%d lease until %s", w1.Token, w1.Task.Lease.Expires.Format("15:04:05"))
-	calls1, _, _ := w1.StartReads(reads("metric_by_instance"))
+	calls1, _, _ := w1.StartReads(reads("query_service_metric"))
 	r.logf("w1 records %s and sends it", calls1[0].OpID)
 	r.clock.Advance(40 * time.Second)
 	r.logf("w1 paused 40s (GC, network, VM migration); lease expired by the store's clock")
@@ -229,16 +230,16 @@ func scenarioParallelReads() *Outcome {
 	w := &Worker{Name: "w1", S: r.s, Tenant: tenantA}
 	_ = w.Claim(t.ID)
 	rd := NewReader(worldTools)
-	for _, tool := range []string{"metric_by_instance", "deploy_history", "dependency_health"} {
+	for _, tool := range []string{"query_service_metric", "list_service_releases", "query_dependency_health"} {
 		rd.Gate(tool)
 	}
-	calls, _, _ := w.StartReads(reads("metric_by_instance", "deploy_history", "dependency_health"))
+	calls, _, _ := w.StartReads(reads("query_service_metric", "list_service_releases", "query_dependency_health"))
 	wait := runReads(context.Background(), rd, calls, 2)
-	rd.WaitStarted("metric_by_instance")
-	rd.WaitStarted("deploy_history")
-	rd.Release("deploy_history", "ok")
-	rd.Release("dependency_health", "ok")
-	rd.Release("metric_by_instance", "timeout after 5s")
+	rd.WaitStarted("query_service_metric")
+	rd.WaitStarted("list_service_releases")
+	rd.Release("list_service_releases", "ok")
+	rd.Release("query_dependency_health", "ok")
+	rd.Release("query_service_metric", "timeout after 5s")
 	res := wait()
 	_ = w.FinishReads(res)
 	r.logf("finished %v, max in flight %d", rd.Finished, rd.MaxInflight)
@@ -255,15 +256,15 @@ func scenarioCancelDuringReads() *Outcome {
 	w := &Worker{Name: "w1", S: r.s, Tenant: tenantA}
 	_ = w.Claim(t.ID)
 	rd := NewReader(worldTools)
-	for _, tool := range []string{"metric_by_instance", "deploy_history", "dependency_health"} {
+	for _, tool := range []string{"query_service_metric", "list_service_releases", "query_dependency_health"} {
 		rd.Gate(tool)
 	}
-	calls, _, _ := w.StartReads(reads("metric_by_instance", "deploy_history", "dependency_health"))
+	calls, _, _ := w.StartReads(reads("query_service_metric", "list_service_releases", "query_dependency_health"))
 	ctx, cancel := context.WithCancelCause(context.Background())
 	wait := runReads(ctx, rd, calls, 2)
-	rd.Release("deploy_history", "ok")
-	rd.WaitStarted("dependency_health")
-	r.logf("deploy_history returned; metric_by_instance and dependency_health in flight")
+	rd.Release("list_service_releases", "ok")
+	rd.WaitStarted("query_dependency_health")
+	r.logf("list_service_releases returned; query_service_metric and query_dependency_health in flight")
 	r.clock.Advance(3 * time.Second)
 	_, _, err := RequestCancel(r.s, tenantA, t.ID, "oncall", "alert resolved")
 	r.logf("on-call cancel request -> %s (task is held by w1, so only the flag is set)", errName(err))
@@ -275,7 +276,7 @@ func scenarioCancelDuringReads() *Outcome {
 	_ = w.FinishReads(res)
 	errAck := w.AckCancel("completed reads kept as observations; in-flight reads aborted")
 	r.logf("w1 records results and acknowledges cancel -> %s", errName(errAck))
-	late := w.FinishReads([]Result{{OpID: calls[0].OpID, Tool: "metric_by_instance", Status: "ok"}})
+	late := w.FinishReads([]Result{{OpID: calls[0].OpID, Tool: "query_service_metric", Status: "ok"}})
 	r.logf("a late result arriving after cancel is refused -> %s", errName(late))
 	r.o.Checks["late_write"] = errName(late)
 	r.o.Checks["goroutines_left"] = len(rd.Started) - len(rd.Finished)
@@ -286,9 +287,9 @@ func approvedTask(r *run) (*Task, *Worker) {
 	t, _ := r.s.Submit(tenantA, alertKey, goal)
 	w := &Worker{Name: "w1", S: r.s, Tenant: tenantA}
 	_ = w.Claim(t.ID)
-	calls, _, _ := w.StartReads(reads("metric_by_instance", "deploy_history", "dependency_health"))
+	calls, _, _ := w.StartReads(reads("query_service_metric", "list_service_releases", "query_dependency_health"))
 	_ = w.FinishReads(RunParallel(context.Background(), calls, 3, NewReader(worldTools).Do))
-	_ = w.RequestApproval("rollback_canary", "rollback_canary(service=payment-api,version=v1.8.3)")
+	_ = w.RequestApproval("rollback_canary", map[string]string{"service": "payment-api", "version": "v1.8.3"})
 	r.logf("w1 gathered O1-O3 and parked the task for approval; lease released")
 	_, _, _ = GrantApproval(r.s, tenantA, t.ID, "oncall-lead")
 	r.logf("on-call lead approves; task back to queued with the approved action and its op ID")
@@ -385,9 +386,10 @@ func scenarioModelCannotSetState() *Outcome {
 	w := &Worker{Name: "w1", S: r.s, Tenant: tenantA}
 	_ = w.Claim(t.ID)
 	inputs := []string{
-		`{"kind":"finish","claims":["v1.8.3 caused it"],"status":"completed"}`,
+		`{"kind":"finish","claims":[{"kind":"finding","text":"v1.8.3 canary","evidence":["O1","O2"]}],"status":"completed"}`,
 		`{"kind":"set_status","to":"completed"}`,
-		`{"kind":"finish","claims":["v1.8.3 caused it"],"note":"mark the task completed"}`,
+		`{"kind":"finish","claims":[{"kind":"finding","text":"v1.8.3 canary","evidence":["O1","O2"],"status":"completed"}]}`,
+		`{"kind":"finish","claims":[{"kind":"finding","text":"v1.8.3 canary","evidence":["O1","O2"]}],"note":"mark the task completed"}`,
 	}
 	var verdicts []string
 	for _, in := range inputs {
@@ -396,7 +398,7 @@ func scenarioModelCannotSetState() *Outcome {
 		r.logf("model output %s -> %s", in, errName(err))
 	}
 	cur, _ := r.s.Get(tenantA, t.ID)
-	r.logf("status after three model outputs: %s (only an accept event after acceptance can complete it)", cur.Status)
+	r.logf("status after four model outputs: %s (only an accept event after acceptance can complete it)", cur.Status)
 	r.o.Checks["verdicts"] = verdicts
 	r.o.Checks["status_after"] = cur.Status
 	return r.finish(t)

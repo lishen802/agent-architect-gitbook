@@ -304,6 +304,9 @@ func guard(cur, next *Task, ev string) error {
 	if err := guardActions(cur, next, ev); err != nil {
 		return err
 	}
+	if err := guardCalls(cur, next, ev); err != nil {
+		return err
+	}
 	if err := guardOutcome(cur, next, ev); err != nil {
 		return err
 	}
@@ -379,7 +382,15 @@ func guardActions(cur, next *Task, ev string) error {
 	}
 	consumed := false
 	for _, p := range next.Pending {
-		if known[p.OpID] || p.ReadOnly {
+		if known[p.OpID] {
+			continue
+		}
+		if p.ReadOnly {
+			// The writer does not decide what is read-only: the tool must be
+			// in the read-only catalog, otherwise the call is a write.
+			if !readOnlyTools[p.Tool] {
+				return fmt.Errorf("%w: %s is not a read-only tool", ErrProtected, p.Tool)
+			}
 			continue
 		}
 		a := cur.ApprovedAction
@@ -390,6 +401,67 @@ func guardActions(cur, next *Task, ev string) error {
 	}
 	if ev == EvToolStarted && cur.ApprovedAction != nil && next.ApprovedAction == nil && !consumed {
 		return fmt.Errorf("%w: approved action dropped without being recorded", ErrProtected)
+	}
+	return nil
+}
+
+// readOnlyTools is the catalog of tools that may be recorded as read-only
+// (in a real system it comes from the tool contracts of chapter 7).
+var readOnlyTools = func() map[string]bool {
+	m := map[string]bool{}
+	for k := range worldTools {
+		m[k] = true
+	}
+	return m
+}()
+
+// guardCalls keeps the record of calls and observations append-only.
+// Recorded calls are not edited; a call leaves Pending only in tool_finished,
+// together with exactly one new observation for it. Existing observations are
+// never changed or removed, so facts cannot lose or rewrite their evidence.
+func guardCalls(cur, next *Task, ev string) error {
+	byOp := map[string]PendingAction{}
+	for _, p := range cur.Pending {
+		byOp[p.OpID] = p
+	}
+	kept := map[string]bool{}
+	for _, p := range next.Pending {
+		if c, ok := byOp[p.OpID]; ok {
+			if !reflect.DeepEqual(c, p) {
+				return fmt.Errorf("%w: recorded call %s cannot be edited", ErrProtected, p.OpID)
+			}
+			kept[p.OpID] = true
+		}
+	}
+	if len(next.Evidence) < len(cur.Evidence) || !sameEvidence(cur.Evidence, next.Evidence[:len(cur.Evidence)]) {
+		return fmt.Errorf("%w: observations are append-only", ErrProtected)
+	}
+	removed := map[string]PendingAction{}
+	for op, p := range byOp {
+		if !kept[op] {
+			removed[op] = p
+		}
+	}
+	// Every new observation must answer a removed call (checked below), so
+	// checking removed calls here also covers observations added elsewhere.
+	if len(removed) > 0 && ev != EvToolFinished {
+		return fmt.Errorf("%w: calls finish and observations are added only by tool_finished", ErrProtected)
+	}
+	added := next.Evidence[len(cur.Evidence):]
+	ids := map[string]bool{}
+	for _, o := range cur.Evidence {
+		ids[o.ID] = true
+	}
+	for _, o := range added {
+		p, ok := removed[o.OpID]
+		if !ok || o.Tool != p.Tool || o.ID == "" || ids[o.ID] {
+			return fmt.Errorf("%w: observation %s must answer a call finished in this write", ErrProtected, o.ID)
+		}
+		delete(removed, o.OpID)
+		ids[o.ID] = true
+	}
+	if len(removed) > 0 {
+		return fmt.Errorf("%w: %d finished call(s) without an observation", ErrProtected, len(removed))
 	}
 	return nil
 }
@@ -443,7 +515,7 @@ func guardFacts(cur, next *Task, owner bool, ev string) error {
 		if nf.Source != want || (existed && cf.Source != want) {
 			return fmt.Errorf("%w: fact %s: source %q cannot be written by this event", ErrProtected, k, nf.Source)
 		}
-		if nf.Source == "tool" && len(nf.Evidence) == 0 {
+		if len(nf.Evidence) == 0 {
 			return fmt.Errorf("%w: fact %s has no evidence", ErrProtected, k)
 		}
 		for _, e := range nf.Evidence {

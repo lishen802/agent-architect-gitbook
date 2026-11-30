@@ -388,7 +388,7 @@ func TestConcurrentSupplementsAreAllKept(t *testing.T) {
 			// Each conflict means another writer committed, so n attempts
 			// are enough for n writers.
 			_, _, err := s.Retry(tenantA, task.ID, 0, "oncall", n, func(t *Task) (string, string, error) {
-				t.Facts[key] = Fact{Value: "x", Source: "human"}
+				t.Facts[key] = Fact{Value: "x", Evidence: []string{"human:oncall"}, Source: "human"}
 				return EvSupplement, key, nil
 			})
 			if err != nil {
@@ -925,6 +925,31 @@ func TestApprovalMustCopyThePendingRequest(t *testing.T) {
 	if !errors.Is(err, ErrProtected) {
 		t.Fatalf("approval with other args: %v", err)
 	}
+	// Approvals that change the tool, mark the action read-only or give it no
+	// operation ID are refused too.
+	for name, change := range map[string]func(*PendingAction){
+		"tool":      func(a *PendingAction) { a.Tool = "restart_service" },
+		"read_only": func(a *PendingAction) { a.ReadOnly = true },
+		"no_op_id":  func(a *PendingAction) { a.OpID = "" },
+	} {
+		_, err := s.Update(tenantA, task.ID, task.Version, 0, "lead", func(t *Task) (string, string, error) {
+			a := PendingAction{OpID: t.NewOpID(), Tool: t.PendingApproval.Tool, Args: copyArgs(t.PendingApproval.Args)}
+			change(&a)
+			t.ApprovedAction, t.PendingApproval = &a, nil
+			return EvApprovalGranted, "", nil
+		})
+		if !errors.Is(err, ErrProtected) {
+			t.Errorf("approval with other %s: %v", name, err)
+		}
+	}
+	// Only an approval or a cancel request may clear the request.
+	_, err = s.Update(tenantA, task.ID, task.Version, 0, "mallory", func(t *Task) (string, string, error) {
+		t.PendingApproval = nil
+		return EvSupplement, "", nil
+	})
+	if !errors.Is(err, ErrProtected) {
+		t.Fatalf("request cleared by a supplement: %v", err)
+	}
 	// So is one that keeps the request open.
 	_, err = s.Update(tenantA, task.ID, task.Version, 0, "lead", func(t *Task) (string, string, error) {
 		a := PendingAction{OpID: t.NewOpID(), Tool: t.PendingApproval.Tool, Args: copyArgs(t.PendingApproval.Args)}
@@ -1009,6 +1034,7 @@ func TestExternalFactsAreHumanAndCiteRealEvidence(t *testing.T) {
 		"forged_tool_fact": {Value: "ledger is down", Evidence: []string{"O9"}, Source: "tool"},
 		"human_cites_O9":   {Value: "ledger is down", Evidence: []string{"O9"}, Source: "human"},
 		"deploy_scope":     {Value: "no deploy", Evidence: []string{"human:mallory"}, Source: "human"},
+		"no_evidence":      {Value: "ledger is fine", Source: "human"},
 	}
 	for k, f := range bad {
 		_, _, err := ExternalUpdate(s, tenantA, task.ID, "mallory", func(t *Task) (string, string, error) {
@@ -1133,6 +1159,28 @@ func TestApprovedActionIsRecordedExactly(t *testing.T) {
 	if !errors.Is(err, ErrProtected) {
 		t.Fatalf("approved action dropped: %v", err)
 	}
+	for name, change := range map[string]func(t *Task){
+		"twice": func(t *Task) {
+			p := *t.ApprovedAction
+			t.Pending, t.ApprovedAction = append(t.Pending, p, p), nil
+		},
+		"other_op_id": func(t *Task) {
+			p := *t.ApprovedAction
+			p.OpID = t.NewOpID()
+			t.Pending, t.ApprovedAction = append(t.Pending, p), nil
+		},
+		"kept": func(t *Task) {
+			t.Pending = append(t.Pending, *t.ApprovedAction)
+		},
+	} {
+		_, err := w.write(func(t *Task) (string, string, error) {
+			change(t)
+			return EvToolStarted, name, nil
+		})
+		if !errors.Is(err, ErrProtected) {
+			t.Errorf("recording the approved action %s: %v", name, err)
+		}
+	}
 	p, err := w.StartApproved()
 	if err != nil || p.OpID != a.OpID || !sameArgs(p.Args, a.Args) {
 		t.Fatalf("start approved: %v %+v", err, p)
@@ -1152,6 +1200,16 @@ func TestToolFactsNeedEvidence(t *testing.T) {
 	if !errors.Is(err, ErrProtected) {
 		t.Fatalf("tool fact without evidence: %v", err)
 	}
+	_, err = w.write(func(t *Task) (string, string, error) {
+		t.Pending = nil
+		o := Observation{ID: t.NewObsID(), OpID: calls[0].OpID, Tool: calls[0].Tool, Status: "ok"}
+		t.Evidence = append(t.Evidence, o)
+		t.Facts["deploy_scope"] = Fact{Value: "v1.8.3", Evidence: []string{"human:w1"}, Source: "tool"}
+		return EvToolFinished, "", nil
+	})
+	if !errors.Is(err, ErrProtected) {
+		t.Fatalf("tool fact citing a person: %v", err)
+	}
 }
 
 func TestApprovalRequestSignatureMatchesArguments(t *testing.T) {
@@ -1165,5 +1223,173 @@ func TestApprovalRequestSignatureMatchesArguments(t *testing.T) {
 	})
 	if !errors.Is(err, ErrProtected) {
 		t.Fatalf("signature that hides the arguments: %v", err)
+	}
+}
+
+// ---- calls and observations are append-only (review round 3) -------------
+
+// withObservations returns a held task with O1, O2 ok and O3 error.
+func withObservations(t *testing.T) (*Store, *Task, *Worker) {
+	t.Helper()
+	s, _ := newStore()
+	task, w := claimed(t, s, "w1")
+	calls, _, err := w.StartReads(reads("query_service_metric", "list_service_releases", "query_dependency_health"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := RunParallel(context.Background(), calls, 3, NewReader(worldTools).Do)
+	res[2] = Result{OpID: calls[2].OpID, Tool: calls[2].Tool, Status: "error", Text: "timeout"}
+	if err := w.FinishReads(res); err != nil {
+		t.Fatal(err)
+	}
+	return s, task, w
+}
+
+func TestReadOnlyFlagComesFromTheCatalog(t *testing.T) {
+	s, _ := newStore()
+	task, w := claimed(t, s, "w1")
+	// A rollback labelled read-only is still a write and needs an approval.
+	if calls, _, err := w.StartReads(reads("rollback_canary")); !errors.Is(err, ErrProtected) || calls != nil {
+		t.Fatalf("rollback recorded as read-only: %v", err)
+	}
+	_, err := w.write(func(t *Task) (string, string, error) {
+		t.Pending = append(t.Pending, PendingAction{OpID: t.NewOpID(), Tool: "rollback_canary",
+			Args: map[string]string{"service": "ledger"}, ReadOnly: true, Token: w.Token})
+		t.ToolCallsUsed++
+		return EvToolStarted, "", nil
+	})
+	if !errors.Is(err, ErrProtected) {
+		t.Fatalf("forged read-only flag: %v", err)
+	}
+	// A recorded call cannot be edited afterwards, e.g. to change its tool.
+	calls, _, err := w.StartReads(reads("query_service_metric"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = w.write(func(t *Task) (string, string, error) {
+		t.Pending[0].Tool = "rollback_canary"
+		return EvHandoff, "", nil
+	})
+	if !errors.Is(err, ErrProtected) {
+		t.Fatalf("recorded call edited: %v", err)
+	}
+	cur, _ := s.Get(tenantA, task.ID)
+	if len(cur.Pending) != 1 || cur.Pending[0].OpID != calls[0].OpID || cur.Pending[0].Tool != "query_service_metric" {
+		t.Fatalf("pending %+v", cur.Pending)
+	}
+}
+
+func TestObservationsAreAppendOnly(t *testing.T) {
+	s, task, w := withObservations(t)
+	// Rewriting the failed O3 as ok, with a fact citing it, while finishing a
+	// new call: refused.
+	calls, _, err := w.StartReads(reads("query_dependency_health"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = w.write(func(t *Task) (string, string, error) {
+		t.Evidence[2].Status = "ok"
+		t.Pending = nil
+		t.Evidence = append(t.Evidence, Observation{ID: t.NewObsID(), OpID: calls[0].OpID, Tool: calls[0].Tool, Status: "ok"})
+		t.Facts["dependency_health"] = Fact{Value: "ok", Evidence: []string{"O3"}, Source: "tool"}
+		return EvToolFinished, "", nil
+	})
+	if !errors.Is(err, ErrProtected) {
+		t.Fatalf("failed observation rewritten: %v", err)
+	}
+	// Writing the new result properly is accepted.
+	res := RunParallel(context.Background(), calls, 1, NewReader(worldTools).Do)
+	if err := w.FinishReads(res); err != nil {
+		t.Fatal(err)
+	}
+	cases := map[string]func(t *Task) string{
+		// Truncating the evidence would orphan the facts that cite O2, O3.
+		"truncate":   func(t *Task) string { t.Evidence = t.Evidence[:1]; return EvAskHuman },
+		"delete_all": func(t *Task) string { t.Evidence = nil; return EvAskHuman },
+		// New observations appear only with tool_finished, for a call finished in that write.
+		"added_outside_finish": func(t *Task) string {
+			t.Evidence = append(t.Evidence, Observation{ID: t.NewObsID(), OpID: "x", Tool: "query_service_metric", Status: "ok"})
+			return EvAskHuman
+		},
+		"no_matching_call": func(t *Task) string {
+			t.Evidence = append(t.Evidence, Observation{ID: t.NewObsID(), OpID: "task-1/op-1", Tool: "query_service_metric", Status: "ok"})
+			return EvToolFinished
+		},
+	}
+	for name, change := range cases {
+		_, err := w.write(func(t *Task) (string, string, error) { return change(t), name, nil })
+		if !errors.Is(err, ErrProtected) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	// A failed observation is not evidence for anyone.
+	_, _, err = ExternalUpdate(s, tenantA, task.ID, "oncall", func(t *Task) (string, string, error) {
+		t.Facts["ledger_slow"] = Fact{Value: "ledger timed out", Evidence: []string{"O3"}, Source: "human"}
+		return EvSupplement, "", nil
+	})
+	if !errors.Is(err, ErrProtected) {
+		t.Fatalf("fact citing a failed observation: %v", err)
+	}
+	cur, _ := s.Get(tenantA, task.ID)
+	if len(cur.Evidence) != 4 || cur.Evidence[2].Status != "error" {
+		t.Fatalf("evidence %+v", cur.Evidence)
+	}
+}
+
+func TestEachFinishedCallGetsOneObservation(t *testing.T) {
+	_, _, w := withObservations(t)
+	calls, _, err := w.StartReads(reads("query_service_metric", "list_service_releases"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	obs := func(t *Task, p PendingAction, id string) Observation {
+		return Observation{ID: id, OpID: p.OpID, Tool: p.Tool, Status: "ok"}
+	}
+	cases := map[string]func(t *Task){
+		// Both calls leave Pending, only one gets an observation.
+		"missing": func(t *Task) { t.Pending = nil; t.Evidence = append(t.Evidence, obs(t, calls[0], t.NewObsID())) },
+		// The observation claims to come from another tool.
+		"wrong_tool": func(t *Task) {
+			t.Pending = t.Pending[1:]
+			o := obs(t, calls[0], t.NewObsID())
+			o.Tool = "list_service_releases"
+			t.Evidence = append(t.Evidence, o)
+		},
+		// The observation reuses an existing ID.
+		"duplicate_id": func(t *Task) { t.Pending = t.Pending[1:]; t.Evidence = append(t.Evidence, obs(t, calls[0], "O1")) },
+		// The observation has no ID.
+		"no_id": func(t *Task) { t.Pending = t.Pending[1:]; t.Evidence = append(t.Evidence, obs(t, calls[0], "")) },
+		// An observation for a call that was never recorded.
+		"ghost_call": func(t *Task) {
+			t.Evidence = append(t.Evidence, Observation{ID: t.NewObsID(), OpID: "task-1/op-99", Status: "ok"})
+		},
+		// Two observations for one call.
+		"two_for_one": func(t *Task) {
+			t.Pending = t.Pending[1:]
+			t.Evidence = append(t.Evidence, obs(t, calls[0], t.NewObsID()), obs(t, calls[0], t.NewObsID()))
+		},
+	}
+	for name, change := range cases {
+		_, err := w.write(func(t *Task) (string, string, error) { change(t); return EvToolFinished, name, nil })
+		if !errors.Is(err, ErrProtected) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	// Finishing a call with a proper observation is still only for tool_finished.
+	_, err = w.write(func(t *Task) (string, string, error) {
+		t.Pending = t.Pending[1:]
+		t.Evidence = append(t.Evidence, obs(t, calls[0], t.NewObsID()))
+		return EvHandoff, "", nil
+	})
+	if !errors.Is(err, ErrProtected) {
+		t.Fatalf("call finished by handoff: %v", err)
+	}
+	// A call cannot vanish from Pending outside tool_finished either.
+	_, err = w.write(func(t *Task) (string, string, error) { t.Pending = t.Pending[1:]; return EvHandoff, "", nil })
+	if !errors.Is(err, ErrProtected) {
+		t.Fatalf("call dropped on handoff: %v", err)
+	}
+	if err := w.FinishReads(RunParallel(context.Background(), calls, 2, NewReader(worldTools).Do)); err != nil {
+		t.Fatalf("proper finish: %v", err)
 	}
 }

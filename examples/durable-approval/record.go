@@ -51,7 +51,7 @@ var transitions = map[string]map[Status]Status{
 	EvReject:          {AwaitingApproval: HandedOff},
 	EvRemind:          {AwaitingApproval: AwaitingApproval},
 	EvExpire:          {AwaitingApproval: HandedOff},
-	EvSupplement:      {AwaitingApproval: Queued, Queued: Queued},
+	EvSupplement:      {AwaitingApproval: Queued, Queued: Queued, Running: Running, WaitingTool: WaitingTool},
 	EvCancel:          {Queued: Cancelled, AwaitingApproval: Cancelled},
 	EvOpStarted:       {Running: WaitingTool},
 	EvOpFinished:      {WaitingTool: Running},
@@ -74,7 +74,10 @@ type Action struct {
 	Args map[string]string `json:"args"`
 }
 
-// Signature is deterministic: keys sorted, as in chapters 10 and 11.
+// Signature is deterministic: keys sorted, as in chapters 10 and 11. Keys
+// and values are escaped so that different arguments never share a
+// signature: '%', ',', '=', '(' and ')' become %25, %2C, %3D, %28, %29.
+// Arguments without these characters keep the chapter 10 format.
 func (a Action) Signature() string {
 	keys := make([]string, 0, len(a.Args))
 	for k := range a.Args {
@@ -83,10 +86,14 @@ func (a Action) Signature() string {
 	sort.Strings(keys)
 	parts := make([]string, 0, len(keys))
 	for _, k := range keys {
-		parts = append(parts, k+"="+a.Args[k])
+		parts = append(parts, sigEscape(k)+"="+sigEscape(a.Args[k]))
 	}
-	return a.Tool + "(" + strings.Join(parts, ",") + ")"
+	return sigEscape(a.Tool) + "(" + strings.Join(parts, ",") + ")"
 }
+
+var sigEscaper = strings.NewReplacer("%", "%25", ",", "%2C", "=", "%3D", "(", "%28", ")", "%29")
+
+func sigEscape(s string) string { return sigEscaper.Replace(s) }
 
 func (a Action) Clone() Action {
 	c := Action{Tool: a.Tool, Args: map[string]string{}}
@@ -109,8 +116,8 @@ const (
 	ApApproved   = "approved"
 	ApRejected   = "rejected"
 	ApExpired    = "expired"
-	ApSuperseded = "superseded" // evidence changed while waiting
-	ApVoid       = "void"       // preconditions failed at execution time
+	ApSuperseded = "superseded" // new evidence or a newer request before use
+	ApVoid       = "void"       // conditions failed, handed off, or task accepted
 	ApConsumed   = "consumed"   // an operation was recorded under it
 	ApCancelled  = "cancelled"
 )

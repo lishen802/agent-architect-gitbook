@@ -3,7 +3,9 @@ package main
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
+	"time"
 )
 
 var (
@@ -26,8 +28,9 @@ func (e *Env) Set(k, v string)      { e.mu.Lock(); e.kv[k] = v; e.mu.Unlock() }
 
 // Contract is what the change service promises; recovery depends on it.
 type Contract struct {
-	IdempotentKey bool // a repeated op ID returns the first result, no new effect
-	Lookup        bool // results can be queried by op ID
+	IdempotentKey bool          // a repeated op ID returns the first result, no new effect
+	Lookup        bool          // results can be queried by op ID
+	Retention     time.Duration // how long the service remembers an op ID
 }
 
 // ChangeService performs the rollback. Faults are injected per call.
@@ -147,8 +150,7 @@ func (w *Worker) Investigate(id string) (*Approval, error) {
 	if err != nil {
 		return nil, err
 	}
-	a := w.Model.Propose(t.Evidence)
-	ap, err := w.S.RequestApproval(id, w.Token, requester, a, rollbackPreconditions)
+	ap, err := w.request(t.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -156,6 +158,23 @@ func (w *Worker) Investigate(id string) (*Approval, error) {
 		return ap, ErrCrashed
 	}
 	return ap, nil
+}
+
+// request asks the model for a proposal on the current evidence and parks
+// the task for approval. It is called for new work and for new evidence,
+// never by recovery.
+func (w *Worker) request(id string) (*Approval, error) {
+	t, err := w.S.Get(id)
+	if err != nil {
+		return nil, err
+	}
+	a := w.Model.Propose(t.Evidence)
+	return w.S.RequestApproval(id, w.Token, requester, a, rollbackPreconditions)
+}
+
+func (w *Worker) propose(id string) error {
+	_, err := w.request(id)
+	return err
 }
 
 // Execute runs an approved action: claim, re-check conditions, record the
@@ -188,7 +207,15 @@ func (w *Worker) continueTask(t *Task) error {
 				ap.ID, p.Key, got, p.Want))
 		}
 	}
-	op, err := w.S.StartOp(t.ID, w.Token, ap.ID, ap.Action, "precheck ok: "+ap.Preconditions[0].Key)
+	keys := make([]string, 0, len(ap.Preconditions))
+	for _, p := range ap.Preconditions {
+		keys = append(keys, p.Key)
+	}
+	op, err := w.S.StartOp(t.ID, w.Token, ap.ID, ap.Action, "precheck ok: "+strings.Join(keys, ","))
+	if errors.Is(err, ErrNotApproved) || errors.Is(err, ErrStaleEvidence) {
+		// New evidence arrived after the precheck: judge again, ask again.
+		return w.propose(t.ID)
+	}
 	if errors.Is(err, ErrWindowPassed) {
 		return w.S.Handoff(t.ID, w.Token, ap.ID+" was approved but not executed within its window; request again")
 	}
@@ -225,7 +252,10 @@ func (w *Worker) reconcile(id string, op *Op) error {
 	if res, found, err := w.Svc.Lookup(op.ID); err == nil && found {
 		return w.finish(id, op.ID, res, "lookup")
 	}
-	if w.Svc.Contract.IdempotentKey {
+	// A resend is safe only while the service still remembers the op ID;
+	// after that the same ID would be treated as a new request.
+	c := w.Svc.Contract
+	if c.IdempotentKey && w.S.clock.Now().Sub(op.RecordedAt) < c.Retention {
 		res, err := w.Svc.Apply(op.ID, op.Action)
 		if err == nil {
 			return w.finish(id, op.ID, res, "resend with same op ID")

@@ -11,7 +11,6 @@ import (
 
 var (
 	ErrNotFound          = errors.New("not_found")
-	ErrConflict          = errors.New("version_conflict")
 	ErrStaleToken        = errors.New("stale_token")
 	ErrNotClaimable      = errors.New("not_claimable")
 	ErrIllegalTransition = errors.New("illegal_transition")
@@ -28,6 +27,11 @@ var (
 	ErrWindowPassed      = errors.New("execute_window_passed")
 	ErrSignatureMismatch = errors.New("signature_mismatch")
 	ErrOpOpen            = errors.New("op_in_doubt")
+	ErrNoPreconditions   = errors.New("no_preconditions")
+	ErrNotCurrent        = errors.New("not_current_request")
+	ErrStaleEvidence     = errors.New("evidence_changed")
+	ErrLeaseExpired      = errors.New("lease_expired")
+	ErrNotApplied        = errors.New("last_op_not_applied")
 	ErrNoOpenOp          = errors.New("no_open_op")
 )
 
@@ -48,7 +52,7 @@ func (c *Clock) Advance(d time.Duration) {
 // Policy holds the teaching numbers. They are not recommendations.
 type Policy struct {
 	Approvers     []string      // who may approve rollbacks
-	RemindAfter   time.Duration // escalate to the second approver
+	RemindAfter   time.Duration // remind every approver once
 	DecideWithin  time.Duration // the request expires after this
 	ExecuteWithin time.Duration // an approval is usable for this long
 	LeaseTTL      time.Duration
@@ -255,6 +259,9 @@ func (s *Store) Heartbeat(id string, token int64) error {
 	if err != nil {
 		return err
 	}
+	if !s.clock.Now().Before(cur.Lease.Expires) {
+		return ErrLeaseExpired // as in chapter 11: an expired lease cannot be extended
+	}
 	cur.Lease.Expires = s.clock.Now().Add(s.policy.LeaseTTL)
 	s.save()
 	return nil
@@ -276,7 +283,17 @@ func (s *Store) RequestApproval(id string, token int64, requester string, a Acti
 	if cur.OpenOp() != nil {
 		return nil, ErrOpOpen
 	}
+	if len(pre) == 0 {
+		return nil, ErrNoPreconditions
+	}
 	now := s.clock.Now()
+	detail := ""
+	for _, old := range next.Approvals {
+		if old.State == ApApproved { // a new proposal replaces an approved, unused one
+			old.State = ApSuperseded
+			detail += "; " + old.ID + " superseded"
+		}
+	}
 	next.NextApr++
 	ap := &Approval{ID: fmt.Sprintf("%s/apr-%d", id, next.NextApr), Action: a.Clone(),
 		Signature: a.Signature(), Evidence: cur.EvidenceIDs(), EvidenceVersion: len(cur.Evidence),
@@ -284,7 +301,7 @@ func (s *Store) RequestApproval(id string, token int64, requester string, a Acti
 		RequestedAt: now, RemindAt: now.Add(s.policy.RemindAfter), DecideBy: now.Add(s.policy.DecideWithin),
 		State: ApPending}
 	next.Approvals = append(next.Approvals, ap)
-	t, err := s.commit(cur, next, EvRequestApproval, requester, ap.ID+" "+ap.Signature)
+	t, err := s.commit(cur, next, EvRequestApproval, requester, ap.ID+" "+ap.Signature+detail)
 	if err != nil {
 		return nil, err
 	}
@@ -367,7 +384,8 @@ func (s *Store) loadClone(id string) (*Task, error) {
 }
 
 // Supplement adds a human observation. A pending request was decided on
-// older evidence, so it is superseded and the task goes back to the queue.
+// older evidence, and so was an approval not yet used: both are superseded.
+// A waiting task goes back to the queue; a held task stays with its owner.
 func (s *Store) Supplement(id, actor, text string) (*Task, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -378,7 +396,8 @@ func (s *Store) Supplement(id, actor, text string) (*Task, error) {
 	o := Observation{ID: fmt.Sprintf("O%d", len(next.Evidence)+1), Text: "human " + actor + ": " + text}
 	next.Evidence = append(next.Evidence, o)
 	detail := o.ID + " added"
-	if ap := next.Current(); ap != nil && ap.State == ApPending {
+	// A request or an unused approval was decided on older evidence.
+	if ap := next.Current(); ap != nil && (ap.State == ApPending || ap.State == ApApproved) {
 		ap.State = ApSuperseded
 		detail += "; " + ap.ID + " superseded"
 	}
@@ -457,6 +476,9 @@ func (s *Store) StartOp(id string, token int64, approvalID string, a Action, pre
 	if ap == nil {
 		return nil, ErrNotFound
 	}
+	if ap != next.Current() {
+		return nil, ErrNotCurrent // only the latest request can be executed
+	}
 	switch ap.State {
 	case ApApproved:
 	case ApConsumed:
@@ -466,6 +488,9 @@ func (s *Store) StartOp(id string, token int64, approvalID string, a Action, pre
 	}
 	if !s.clock.Now().Before(ap.ExecuteBy) {
 		return nil, ErrWindowPassed
+	}
+	if len(cur.Evidence) != ap.EvidenceVersion {
+		return nil, ErrStaleEvidence // whoever added evidence, the approval saw less
 	}
 	if a.Signature() != ap.Signature {
 		return nil, ErrSignatureMismatch
@@ -527,7 +552,8 @@ func (s *Store) NoteUnknown(id string, token int64, opID, why string) (*Op, erro
 	return &c, nil
 }
 
-// Accept completes a task whose operations all have confirmed results.
+// Accept completes a task whose operations all have confirmed results and
+// whose last operation took effect. An approval never used is voided.
 func (s *Store) Accept(id string, token int64, outcome string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -537,6 +563,12 @@ func (s *Store) Accept(id string, token int64, outcome string) error {
 	}
 	if cur.OpenOp() != nil {
 		return ErrOpOpen
+	}
+	if n := len(cur.Ops); n > 0 && cur.Ops[n-1].State != OpApplied {
+		return ErrNotApplied
+	}
+	if ap := next.Current(); ap != nil && ap.State == ApApproved {
+		ap.State = ApVoid
 	}
 	next.Outcome = outcome
 	_, err = s.commit(cur, next, EvAccept, cur.Lease.Owner, outcome)

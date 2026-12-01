@@ -581,7 +581,7 @@ func TestNoContractMeansHandOffNotResend(t *testing.T) {
 }
 
 func TestIdempotencyKeyWithoutLookupResendsSameOpID(t *testing.T) {
-	w := approved(t, Contract{IdempotentKey: true})
+	w := approved(t, Contract{IdempotentKey: true, Retention: 24 * time.Hour})
 	w1 := w.worker("w1")
 	w1.CrashAt = "after_send"
 	_ = w1.Execute(w.task)
@@ -662,7 +662,7 @@ func TestRecoveryNeverCallsTheModel(t *testing.T) {
 	for _, f := range Scenarios {
 		o := f()
 		want := 1
-		if o.Name == "evidence_changed_while_waiting" {
+		if o.Name == "evidence_changed_while_waiting" || o.Name == "evidence_after_approval" {
 			want = 2 // new evidence, not recovery
 		}
 		if o.ModelCalls != want {
@@ -685,6 +685,7 @@ func TestAllScenarios(t *testing.T) {
 		"approver_rules":                    "completed 1 1",
 		"approval_expired":                  "handed_off 0 0",
 		"evidence_changed_while_waiting":    "completed 1 1",
+		"evidence_after_approval":           "completed 1 1",
 		"conditions_changed_before_execute": "handed_off 0 0",
 		"approval_window_passed":            "handed_off 0 0",
 	}
@@ -702,20 +703,368 @@ func TestAllScenarios(t *testing.T) {
 	}
 }
 
-func TestInvariantCheckerCatchesViolations(t *testing.T) {
-	w := approved(t, lookupOnly)
-	_, _ = w.svc.Apply("task-1/op-9", w.current().Action) // no such op in the record
-	if v := CheckInvariants(w.s, w.svc); len(v) == 0 {
-		t.Fatal("unrecorded call not reported")
+// TestInvariantCheckerCatchesEachViolation breaks each invariant once on a
+// finished scenario and expects the checker to report it.
+func TestInvariantCheckerCatchesEachViolation(t *testing.T) {
+	cases := []struct {
+		name, want string
+		breakIt    func(w *world, tk *Task)
+	}{
+		{"1 unrecorded call", "service call for unknown op", func(w *world, tk *Task) {
+			_, _ = w.svc.Apply("task-1/op-9", tk.Current().Action)
+		}},
+		{"1 ineligible approver", "ineligible person", func(w *world, tk *Task) { tk.Approvals[0].DecidedBy = "oncall-chen" }},
+		{"1 late decision", "after the request expired", func(w *world, tk *Task) { tk.Approvals[0].DecidedAt = tk.Approvals[0].DecideBy }},
+		{"1 other action", "differs from what was approved", func(w *world, tk *Task) { tk.Ops[0].Signature = "rollback_canary()" }},
+		{"1 outside window", "after the execution window", func(w *world, tk *Task) { tk.Ops[0].RecordedAt = tk.Approvals[0].ExecuteBy }},
+		{"2 approval used twice", "consumed more than once", func(w *world, tk *Task) {
+			op := *tk.Ops[0]
+			op.ID = "task-1/op-2"
+			tk.Ops = append(tk.Ops, &op)
+		}},
+		{"2 op effective twice", "effects for", func(w *world, tk *Task) { w.svc.Effects++ }},
+		{"3 resend without keys", "resent to a service without idempotency keys", func(w *world, tk *Task) {
+			w.svc.Contract.IdempotentKey = false
+			_, _ = w.svc.Apply("task-1/op-1", tk.Current().Action)
+		}},
+		{"4 decision twice", "decision recorded twice: d-1", func(w *world, tk *Task) {
+			w.s.st.Journal = append(w.s.st.Journal, Entry{Task: "task-1", Event: EvApprove, Detail: "task-1/apr-9 approved x (d-1)"})
+		}},
+		{"5 completed in doubt", "completed with an op in doubt", func(w *world, tk *Task) { tk.Ops[0].State = OpUnknown }},
+		{"5 handoff without op", "handed off without naming", func(w *world, tk *Task) {
+			tk.Ops[0].State, tk.Status, tk.Outcome = OpUnknown, HandedOff, "handed off: check later"
+		}},
 	}
-	w = approved(t, lookupOnly)
-	if err := w.worker("w1").Execute(w.task); err != nil {
+	for _, c := range cases {
+		w := approved(t, idemLookup)
+		if err := w.worker("w1").Execute(w.task); err != nil {
+			t.Fatal(err)
+		}
+		if v := CheckInvariants(w.s, w.svc); len(v) != 0 {
+			t.Fatalf("clean run reported %v", v)
+		}
+		c.breakIt(w, w.s.st.Tasks[w.task])
+		if v := CheckInvariants(w.s, w.svc); !containsStr(fmt.Sprint(v), c.want) {
+			t.Errorf("%s: got %v, want %q", c.name, v, c.want)
+		}
+	}
+}
+
+// ---- first review: approval binding on every path ---------------------------------
+
+func TestEvidenceAfterApprovalSupersedesIt(t *testing.T) {
+	w := approved(t, idemLookup)
+	tk, err := w.s.Supplement(w.task, "oncall-li", "pay-3 shows the same pool errors")
+	if err != nil {
 		t.Fatal(err)
 	}
-	_, _ = w.svc.Apply("task-1/op-1", w.current().Action) // a resend without idempotency
-	v := CheckInvariants(w.s, w.svc)
-	if !containsStr(fmt.Sprint(v), "resent to a service without idempotency keys") {
-		t.Fatalf("resend not reported: %v", v)
+	if tk.Status != Queued || tk.Current().State != ApSuperseded {
+		t.Fatalf("%s %s", tk.Status, tk.Current().State)
+	}
+	wantErr(t, w.worker("w2").Execute(w.task), ErrNotApproved)
+	if len(w.svc.Calls) != 0 || len(task(t, w).Ops) != 0 {
+		t.Fatal("an approval decided on 5 observations was executed after O6")
+	}
+}
+
+func TestEvidenceWhileHeldMakesTheExecutorAskAgain(t *testing.T) {
+	w := approved(t, idemLookup)
+	w1 := w.worker("w1")
+	tk, err := w1.claim(w.task)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.s.Supplement(w.task, "oncall-li", "pay-3 too"); err != nil {
+		t.Fatal(err) // evidence can arrive while an executor holds the task
+	}
+	if err := w1.continueTask(tk); err != nil { // its precheck passed on the old copy
+		t.Fatal(err)
+	}
+	now := task(t, w)
+	if now.Status != AwaitingApproval || now.Current().ID != "task-1/apr-2" || now.Current().EvidenceVersion != 6 ||
+		now.Approval("task-1/apr-1").State != ApSuperseded || len(w.svc.Calls) != 0 || w.m.Calls != 2 {
+		t.Fatalf("%s %+v calls %v model %d", now.Status, now.Current(), w.svc.Calls, w.m.Calls)
+	}
+}
+
+func TestStartOpRefusesEvidenceAddedByAnyPath(t *testing.T) {
+	w := approved(t, idemLookup)
+	w1 := w.worker("w1")
+	tk, _ := w1.claim(w.task)
+	// A writer that forgets to supersede: the store still sees more evidence.
+	w.s.st.Tasks[w.task].Evidence = append(w.s.st.Tasks[w.task].Evidence, Observation{ID: "O6", Text: "x"})
+	_, err := w.s.StartOp(w.task, w1.Token, tk.Current().ID, tk.Current().Action, "precheck ok")
+	wantErr(t, err, ErrStaleEvidence)
+}
+
+func TestDecideAndSupplementRaceLeavesNoUsableApproval(t *testing.T) {
+	both := 0
+	for i := 0; i < 200; i++ {
+		w := requested(t, idemLookup)
+		card := w.card(w.current())
+		var wg sync.WaitGroup
+		var derr, serr error
+		wg.Add(2)
+		go func() { defer wg.Done(); _, derr = w.s.Decide(w.task, card, "lead-wang", "d-1", true, "") }()
+		go func() { defer wg.Done(); _, serr = w.s.Supplement(w.task, "oncall-li", "pay-3 too") }()
+		wg.Wait()
+		if serr != nil {
+			t.Fatal(serr)
+		}
+		if derr == nil {
+			both++
+		} else if !errors.Is(derr, ErrSuperseded) {
+			t.Fatalf("decide: %v", derr)
+		}
+		if st := task(t, w).Approval("task-1/apr-1").State; st != ApSuperseded {
+			t.Fatalf("round %d: apr-1 is %s after O6", i, st)
+		}
+		wantErr(t, w.worker("w2").Execute(w.task), ErrNotApproved)
+		if len(w.svc.Calls) != 0 {
+			t.Fatal("rollback sent on old evidence")
+		}
+	}
+	t.Logf("both writes succeeded in %d of 200 rounds; apr-1 was superseded every time", both)
+}
+
+func TestNewRequestSupersedesUnusedApproval(t *testing.T) {
+	w := approved(t, idemLookup)
+	apr1 := w.current()
+	w2 := w.worker("w2")
+	if _, err := w2.claim(w.task); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.s.RequestApproval(w.task, w2.Token, requester, apr1.Action, rollbackPreconditions); err != nil {
+		t.Fatal(err)
+	}
+	if st := task(t, w).Approval(apr1.ID).State; st != ApSuperseded {
+		t.Fatalf("apr-1 is %s after a new request", st)
+	}
+	if _, err := w.s.Supplement(w.task, "oncall-li", "pay-3 too"); err != nil {
+		t.Fatal(err)
+	}
+	w3 := w.worker("w3")
+	if _, err := w3.claim(w.task); err != nil {
+		t.Fatal(err)
+	}
+	_, err := w.s.StartOp(w.task, w3.Token, apr1.ID, apr1.Action, "precheck ok")
+	wantErr(t, err, ErrNotCurrent)
+}
+
+func TestTwoApprovalsCannotBothExecute(t *testing.T) {
+	w := approved(t, idemLookup)
+	apr1 := w.current()
+	w2 := w.worker("w2")
+	_, _ = w2.claim(w.task)
+	if _, err := w.s.RequestApproval(w.task, w2.Token, requester, apr1.Action, rollbackPreconditions); err != nil {
+		t.Fatal(err)
+	}
+	w.approve("lead-zhao", "d-9")
+	w3 := w.worker("w3")
+	tk, _ := w3.claim(w.task)
+	apr2 := tk.Current()
+	_, err := w.s.StartOp(w.task, w3.Token, apr1.ID, apr1.Action, "precheck ok")
+	wantErr(t, err, ErrNotCurrent)
+	op, err := w.s.StartOp(w.task, w3.Token, apr2.ID, apr2.Action, "precheck ok")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.s.FinishOp(w.task, w3.Token, op.ID, OpApplied, "ok", "response"); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{apr1.ID, apr2.ID} {
+		_, err := w.s.StartOp(w.task, w3.Token, id, apr1.Action, "precheck ok")
+		if err == nil {
+			t.Fatalf("a second op was recorded under %s", id)
+		}
+	}
+	if n := len(task(t, w).Ops); n != 1 {
+		t.Fatalf("%d ops recorded", n)
+	}
+}
+
+func TestRequestNeedsPreconditionsAndChecksThemAll(t *testing.T) {
+	w := newWorld(idemLookup)
+	w1 := w.worker("w1")
+	if _, err := w1.claim(w.task); err != nil {
+		t.Fatal(err)
+	}
+	_, err := w.s.RequestApproval(w.task, w1.Token, requester, Action{Tool: "rollback_canary"}, nil)
+	wantErr(t, err, ErrNoPreconditions)
+	two := append(append([]Precondition(nil), rollbackPreconditions...), Precondition{Key: "freeze:payment-api", Want: "off"})
+	a := Action{Tool: "rollback_canary", Args: map[string]string{"service": "payment-api", "version": "v1.8.3"}}
+	if _, err := w.s.RequestApproval(w.task, w1.Token, requester, a, two); err != nil {
+		t.Fatal(err)
+	}
+	w.c.Advance(time.Minute)
+	w.approve("lead-wang", "d-1")
+	if err := w.worker("w2").Execute(w.task); err != nil { // the second condition fails
+		t.Fatal(err)
+	}
+	if tk := task(t, w); tk.Status != HandedOff || !containsStr(tk.Outcome, "freeze:payment-api") || len(w.svc.Calls) != 0 {
+		t.Fatalf("%s %q %v", tk.Status, tk.Outcome, w.svc.Calls)
+	}
+	// With both conditions true, the record names every condition checked.
+	w = newWorld(idemLookup)
+	w.env.Set("freeze:payment-api", "off")
+	w1 = w.worker("w1")
+	if _, err := w1.claim(w.task); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.s.RequestApproval(w.task, w1.Token, requester, a, two); err != nil {
+		t.Fatal(err)
+	}
+	w.c.Advance(time.Minute)
+	w.approve("lead-wang", "d-1")
+	if err := w.worker("w2").Execute(w.task); err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, e := range w.s.Journal() {
+		if e.Event == EvOpStarted && containsStr(e.Detail, "canary:payment-api,freeze:payment-api") {
+			found = true
+		}
+	}
+	if !found || task(t, w).Status != Completed {
+		t.Fatalf("precheck record does not name both conditions: %v", w.s.Journal())
+	}
+}
+
+func TestClaimRefusedWhileLeaseValid(t *testing.T) {
+	w := approved(t, idemLookup)
+	t1, err := w.s.Claim(w.task, "w1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.c.Advance(time.Minute)
+	_, err = w.s.Claim(w.task, "w2")
+	wantErr(t, err, ErrNotClaimable)
+	w.c.Advance(time.Minute)
+	t2, err := w.s.Claim(w.task, "w2")
+	if err != nil || t2.Lease.Token != t1.Lease.Token+1 {
+		t.Fatalf("after expiry: %v %+v", err, t2)
+	}
+}
+
+func TestHeartbeatRefusesExpiredLease(t *testing.T) {
+	w := approved(t, idemLookup)
+	tk, _ := w.s.Claim(w.task, "w1")
+	w.c.Advance(time.Minute)
+	if err := w.s.Heartbeat(w.task, tk.Lease.Token); err != nil {
+		t.Fatal(err)
+	}
+	w.c.Advance(2 * time.Minute)
+	wantErr(t, w.s.Heartbeat(w.task, tk.Lease.Token), ErrLeaseExpired)
+}
+
+func TestCancelRefusedWhileHeld(t *testing.T) {
+	w := approved(t, idemLookup)
+	if _, err := w.s.Claim(w.task, "w1"); err != nil {
+		t.Fatal(err)
+	}
+	_, err := w.s.Cancel(w.task, "oncall-li", "stop")
+	wantErr(t, err, ErrIllegalTransition)
+	if tk := task(t, w); tk.Status != Running || tk.Current().State != ApApproved {
+		t.Fatalf("%s %s", tk.Status, tk.Current().State)
+	}
+}
+
+func TestCancelWithdrawsApprovedAction(t *testing.T) {
+	w := approved(t, idemLookup)
+	if _, err := w.s.Cancel(w.task, "oncall-li", "fixed by hand"); err != nil {
+		t.Fatal(err)
+	}
+	if tk := task(t, w); tk.Status != Cancelled || tk.Current().State != ApCancelled {
+		t.Fatalf("%s %s", tk.Status, tk.Current().State)
+	}
+	wantErr(t, w.worker("w1").Execute(w.task), ErrNotClaimable)
+}
+
+func TestFinishOpChecksTheOpID(t *testing.T) {
+	w := approved(t, idemLookup)
+	w1 := w.worker("w1")
+	tk, _ := w1.claim(w.task)
+	if _, err := w.s.StartOp(w.task, w1.Token, tk.Current().ID, tk.Current().Action, "precheck ok"); err != nil {
+		t.Fatal(err)
+	}
+	wantErr(t, w.s.FinishOp(w.task, w1.Token, "task-1/op-9", OpApplied, "ok", "response"), ErrNoOpenOp)
+}
+
+func TestStartOpRefusesACurrentRequestThatIsNotApproved(t *testing.T) {
+	w := approved(t, idemLookup)
+	if _, err := w.s.Supplement(w.task, "oncall-li", "pay-3 too"); err != nil {
+		t.Fatal(err)
+	}
+	w1 := w.worker("w1")
+	tk, _ := w1.claim(w.task)
+	tk.Current().ExecuteBy = t0.Add(time.Hour) // the window alone would let it pass
+	_, err := w.s.StartOp(w.task, w1.Token, tk.Current().ID, tk.Current().Action, "precheck ok")
+	wantErr(t, err, ErrNotApproved)
+}
+
+func TestSignatureEscapesSeparators(t *testing.T) {
+	a := Action{Tool: "rollback_canary", Args: map[string]string{"service": "payment-api,version=v1.8.3"}}
+	b := Action{Tool: "rollback_canary", Args: map[string]string{"service": "payment-api", "version": "v1.8.3"}}
+	if a.Signature() == b.Signature() {
+		t.Fatalf("collision: %s", a.Signature())
+	}
+	c := Action{Tool: "t", Args: map[string]string{"a=b": "c"}}
+	d := Action{Tool: "t", Args: map[string]string{"a": "b=c"}}
+	if c.Signature() == d.Signature() {
+		t.Fatalf("collision: %s", c.Signature())
+	}
+	if b.Signature() != "rollback_canary(service=payment-api,version=v1.8.3)" {
+		t.Fatalf("plain arguments changed format: %s", b.Signature())
+	}
+}
+
+func TestAcceptVoidsUnusedApprovalAndNeedsAnAppliedResult(t *testing.T) {
+	w := approved(t, idemLookup)
+	w1 := w.worker("w1")
+	if _, err := w1.claim(w.task); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.s.Accept(w.task, w1.Token, "completed: nothing to do"); err != nil {
+		t.Fatal(err)
+	}
+	if st := task(t, w).Current().State; st != ApVoid {
+		t.Fatalf("unused approval left as %s", st)
+	}
+	w = approved(t, idemLookup)
+	w1 = w.worker("w1")
+	tk, _ := w1.claim(w.task)
+	op, _ := w.s.StartOp(w.task, w1.Token, tk.Current().ID, tk.Current().Action, "precheck ok")
+	if err := w.s.FinishOp(w.task, w1.Token, op.ID, OpNotApplied, "rejected by change service", "response"); err != nil {
+		t.Fatal(err)
+	}
+	wantErr(t, w.s.Accept(w.task, w1.Token, "completed: rolled back"), ErrNotApplied)
+}
+
+func TestResendOnlyWithinRetention(t *testing.T) {
+	w := approved(t, Contract{IdempotentKey: true, Lookup: true, Retention: 10 * time.Minute})
+	w1 := w.worker("w1")
+	w1.CrashAt = "after_record"
+	_ = w1.Execute(w.task)
+	w.crash("after record")
+	w.c.Advance(10 * time.Minute) // the key is forgotten at exactly Retention
+	Recover(w.worker("w2"))
+	tk := task(t, w)
+	if len(w.svc.Calls) != 0 || tk.Ops[0].State != OpUnknown {
+		t.Fatalf("resent after the key expired: calls %v %+v", w.svc.Calls, tk.Ops[0])
+	}
+}
+
+// Retention only matters for a service that has idempotency keys at all.
+func TestRetentionWithoutIdempotencyKeysNeverResends(t *testing.T) {
+	w := approved(t, Contract{Retention: 24 * time.Hour})
+	w1 := w.worker("w1")
+	w1.CrashAt = "after_record"
+	_ = w1.Execute(w.task)
+	w.crash("after record")
+	w.c.Advance(3 * time.Minute) // the dead worker's lease runs out
+	Recover(w.worker("w2"))
+	if tk := task(t, w); len(w.svc.Calls) != 0 || tk.Ops[0].State != OpUnknown {
+		t.Fatalf("resent without idempotency keys: %v %s %+v", w.svc.Calls, tk.Status, tk.Ops[0])
 	}
 }
 

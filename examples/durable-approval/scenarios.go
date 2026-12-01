@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -236,7 +237,7 @@ func CheckInvariants(s *Store, svc *ChangeService) []string {
 	dec := map[string]int{}
 	for _, e := range s.Journal() {
 		if e.Event == EvApprove || e.Event == EvReject {
-			dec[e.Detail]++
+			dec[decisionIDOf(e.Detail)]++
 		}
 	}
 	for d, c := range dec {
@@ -245,6 +246,16 @@ func CheckInvariants(s *Store, svc *ChangeService) []string {
 		}
 	}
 	return v
+}
+
+// decisionIDOf reads the decision ID that Decide writes at the end of the
+// journal detail, in parentheses.
+func decisionIDOf(detail string) string {
+	i, j := strings.LastIndex(detail, "("), strings.LastIndex(detail, ")")
+	if i < 0 || j < i {
+		return detail
+	}
+	return detail[i+1 : j]
 }
 
 func containsStr(s, sub string) bool {
@@ -257,10 +268,11 @@ func containsStr(s, sub string) bool {
 }
 
 func errName(err error) string {
-	for _, e := range []error{ErrNotFound, ErrConflict, ErrStaleToken, ErrNotClaimable, ErrIllegalTransition,
+	for _, e := range []error{ErrNotFound, ErrStaleToken, ErrNotClaimable, ErrIllegalTransition,
 		ErrNoEvidence, ErrNotApprover, ErrSelfApproval, ErrStaleCard, ErrSuperseded, ErrAlreadyDecided,
 		ErrDecisionReuse, ErrExpired, ErrNotApproved, ErrApprovalUsed, ErrWindowPassed, ErrSignatureMismatch,
-		ErrOpOpen, ErrNoOpenOp, ErrTimeout, ErrCrashed, ErrNoLookup} {
+		ErrOpOpen, ErrNoOpenOp, ErrTimeout, ErrCrashed, ErrNoLookup,
+		ErrNoPreconditions, ErrNotCurrent, ErrStaleEvidence, ErrLeaseExpired, ErrNotApplied} {
 		if errors.Is(err, e) {
 			return e.Error()
 		}
@@ -270,13 +282,13 @@ func errName(err error) string {
 
 // ---- scenarios ----------------------------------------------------------
 
-var idemLookup = Contract{IdempotentKey: true, Lookup: true}
+var idemLookup = Contract{IdempotentKey: true, Lookup: true, Retention: 24 * time.Hour}
 var lookupOnly = Contract{Lookup: true}
 
 var Scenarios = []func() *Outcome{
 	approvedAndExecuted, crashWhileWaiting, crashAfterRecord, crashAfterSend,
 	lostResponseLaggingLookup, unknownGoesToHuman, duplicateApproval, approverRules,
-	approvalExpired, evidenceChangedWhileWaiting, conditionsChangedBeforeExecute, approvalWindowPassed,
+	approvalExpired, evidenceChangedWhileWaiting, evidenceAfterApproval, conditionsChangedBeforeExecute, approvalWindowPassed,
 }
 
 func approvedAndExecuted() *Outcome {
@@ -447,6 +459,28 @@ func evidenceChangedWhileWaiting() *Outcome {
 	w.approve("lead-wang", "d-2")
 	w.must(w.worker("w1").Execute(w.task))
 	return w.outcome("evidence_changed_while_waiting")
+}
+
+func evidenceAfterApproval() *Outcome {
+	w := newWorld(idemLookup)
+	_, err := w.worker("w1").Investigate(w.task)
+	w.must(err)
+	first := w.current()
+	w.c.Advance(3 * time.Minute)
+	w.approve("lead-wang", "d-1")
+	w.c.Advance(time.Minute)
+	_, err = w.s.Supplement(w.task, "oncall-li", "pay-3 also shows ledger pool exhaustion, it runs v1.8.2")
+	w.must(err)
+	w1 := w.worker("w1")
+	t, err := w1.claim(w.task)
+	w.must(err)
+	_, err = w.s.StartOp(w.task, w1.Token, first.ID, first.Action, "precheck ok")
+	w.refuse("executor records an op under "+first.ID+" after O6", err)
+	w.must(w1.propose(t.ID)) // new evidence: judge again, ask again
+	w.c.Advance(2 * time.Minute)
+	w.approve("lead-zhao", "d-2")
+	w.must(w.worker("w2").Execute(w.task))
+	return w.outcome("evidence_after_approval")
 }
 
 func conditionsChangedBeforeExecute() *Outcome {

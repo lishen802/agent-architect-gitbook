@@ -189,6 +189,14 @@ func CheckInvariants(s *Store, svc *ChangeService) []string {
 				v = append(v, a.ID+" consumed more than once")
 			}
 		}
+		// A held task must have something to do: an op in doubt, an approved
+		// action to execute, or a consumed one to accept. Anything else is a
+		// task stuck with its lease.
+		if t.Status.Held() && t.OpenOp() == nil {
+			if a := t.Current(); a == nil || (a.State != ApApproved && a.State != ApConsumed) {
+				v = append(v, id+" held with nothing to execute")
+			}
+		}
 		if t.Status == Completed && t.OpenOp() != nil {
 			v = append(v, id+" completed with an op in doubt")
 		}
@@ -453,8 +461,9 @@ func evidenceChangedWhileWaiting() *Outcome {
 	w.must(err)
 	_, err = w.s.Decide(w.task, w.card(first), "lead-wang", "d-1", true, "")
 	w.refuse("lead-wang approves the card of "+first.ID, err)
-	_, err = w.worker("w1").Investigate(w.task) // new evidence: a new proposal is legitimate
-	w.must(err)
+	// The executor finds the request superseded and judges again on six
+	// observations: a new proposal is legitimate because the input changed.
+	w.must(w.worker("w1").Execute(w.task))
 	w.c.Advance(3 * time.Minute)
 	w.approve("lead-wang", "d-2")
 	w.must(w.worker("w1").Execute(w.task))
@@ -471,14 +480,12 @@ func evidenceAfterApproval() *Outcome {
 	w.c.Advance(time.Minute)
 	_, err = w.s.Supplement(w.task, "oncall-li", "pay-3 also shows ledger pool exhaustion, it runs v1.8.2")
 	w.must(err)
-	w1 := w.worker("w1")
-	t, err := w1.claim(w.task)
-	w.must(err)
-	_, err = w.s.StartOp(w.task, w1.Token, first.ID, first.Action, "precheck ok")
-	w.refuse("executor records an op under "+first.ID+" after O6", err)
-	w.must(w1.propose(t.ID)) // new evidence: judge again, ask again
+	_, err = w.s.Decide(w.task, w.card(first), "lead-zhao", "d-2", true, "")
+	w.refuse("lead-zhao approves the card of "+first.ID+" again", err)
+	// The executor finds apr-1 superseded and asks again on six observations.
+	w.must(w.worker("w1").Execute(w.task))
 	w.c.Advance(2 * time.Minute)
-	w.approve("lead-zhao", "d-2")
+	w.approve("lead-zhao", "d-3")
 	w.must(w.worker("w2").Execute(w.task))
 	return w.outcome("evidence_after_approval")
 }

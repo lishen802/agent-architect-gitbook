@@ -31,6 +31,9 @@ type Contract struct {
 	IdempotentKey bool          // a repeated op ID returns the first result, no new effect
 	Lookup        bool          // results can be queried by op ID
 	Retention     time.Duration // how long the service remembers an op ID
+	// A zero Retention means the contract states no retention: even with
+	// idempotency keys the executor never resends, it keeps checking and
+	// finally hands over. That is the safe default for an unknown contract.
 }
 
 // ChangeService performs the rollback. Faults are injected per call.
@@ -161,8 +164,9 @@ func (w *Worker) Investigate(id string) (*Approval, error) {
 }
 
 // request asks the model for a proposal on the current evidence and parks
-// the task for approval. It is called for new work and for new evidence,
-// never by recovery.
+// the task for approval. It is called only when no request stands: new
+// work, or a request superseded by new evidence. A standing request is read
+// from the record, never proposed again.
 func (w *Worker) request(id string) (*Approval, error) {
 	t, err := w.S.Get(id)
 	if err != nil {
@@ -177,8 +181,9 @@ func (w *Worker) propose(id string) error {
 	return err
 }
 
-// Execute runs an approved action: claim, re-check conditions, record the
-// operation, send, write back. It never asks the model again.
+// Execute moves a queued task on: claim, then continue from the record. An
+// approved action is re-checked, recorded, sent and written back without
+// asking the model; a request superseded by new evidence is judged again.
 func (w *Worker) Execute(id string) error {
 	t, err := w.claim(id)
 	if err != nil {
@@ -198,8 +203,15 @@ func (w *Worker) continueTask(t *Task) error {
 			return w.S.Accept(t.ID, w.Token, "completed: "+op.Result+" ("+op.ID+")")
 		}
 	}
-	if ap == nil || ap.State != ApApproved {
-		return fmt.Errorf("%w: nothing approved to execute", ErrNotApproved)
+	if ap == nil || ap.State == ApSuperseded {
+		// No standing request, or the evidence changed after it: the old
+		// proposal no longer stands. Judge again and park the task for a new
+		// approval, which also releases the lease.
+		return w.propose(t.ID)
+	}
+	if ap.State != ApApproved {
+		// Holding a task with nothing to execute helps nobody: hand it over.
+		return w.S.Handoff(t.ID, w.Token, ap.ID+" is "+ap.State+", nothing approved to execute")
 	}
 	for _, p := range ap.Preconditions {
 		if got := w.Env.Read(p.Key); got != p.Want {
@@ -309,6 +321,9 @@ func Recover(w *Worker) []string {
 			}
 		case t.Status == Queued && t.Current() != nil && t.Current().State == ApApproved:
 			notes = append(notes, id+": "+t.Current().ID+" approved, re-check conditions and execute")
+			err = w.Execute(id)
+		case t.Status == Queued && t.Current() != nil && t.Current().State == ApSuperseded:
+			notes = append(notes, id+": "+t.Current().ID+" superseded by new evidence, judge again")
 			err = w.Execute(id)
 		case t.Status == AwaitingApproval:
 			notes = append(notes, id+": waiting for "+t.Current().ID+", nothing held, nothing to do")

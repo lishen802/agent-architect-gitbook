@@ -468,7 +468,7 @@
         }
       ],
       "refused": [
-        "executor records an op under task-1/apr-1 after O6 -> not_approved"
+        "lead-zhao approves the card of task-1/apr-1 again -> superseded"
       ],
       "journal": [
         "10:12:00 v1 oncall-li submit: investigate payment-api 5xx alert",
@@ -478,7 +478,7 @@
         "10:16:00 v5 oncall-li supplement: O6 added; task-1/apr-1 superseded",
         "10:16:00 v6 w1 claim: token 2",
         "10:16:00 v7 agent:alert-assistant request_approval: task-1/apr-2 rollback_canary(service=payment-api,version=v1.8.3)",
-        "10:18:00 v8 lead-zhao approve: task-1/apr-2 approved rollback_canary(service=payment-api,version=v1.8.3) (d-2)",
+        "10:18:00 v8 lead-zhao approve: task-1/apr-2 approved rollback_canary(service=payment-api,version=v1.8.3) (d-3)",
         "10:18:00 v9 w2 claim: token 3",
         "10:18:00 v10 w2 op_started: task-1/op-1 recorded before send; precheck ok: canary:payment-api",
         "10:18:00 v11 w2 op_finished: task-1/op-1 applied by response",

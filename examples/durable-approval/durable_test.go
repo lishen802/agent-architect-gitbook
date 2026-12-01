@@ -731,6 +731,13 @@ func TestInvariantCheckerCatchesEachViolation(t *testing.T) {
 			w.s.st.Journal = append(w.s.st.Journal, Entry{Task: "task-1", Event: EvApprove, Detail: "task-1/apr-9 approved x (d-1)"})
 		}},
 		{"5 completed in doubt", "completed with an op in doubt", func(w *world, tk *Task) { tk.Ops[0].State = OpUnknown }},
+		{"6 held with nothing to do", "held with nothing to execute", func(w *world, tk *Task) {
+			tk.Status, tk.Approvals[0].State, tk.Lease.Owner = Running, ApSuperseded, "w9"
+		}},
+		{"6 held with no request", "held with nothing to execute", func(w *world, tk *Task) {
+			w.svc = NewChangeService(idemLookup, w.env) // no calls, so only invariant 6 can fire
+			tk.Status, tk.Approvals, tk.Ops, tk.Lease.Owner = Running, nil, nil, "w9"
+		}},
 		{"5 handoff without op", "handed off without naming", func(w *world, tk *Task) {
 			tk.Ops[0].State, tk.Status, tk.Outcome = OpUnknown, HandedOff, "handed off: check later"
 		}},
@@ -761,10 +768,167 @@ func TestEvidenceAfterApprovalSupersedesIt(t *testing.T) {
 	if tk.Status != Queued || tk.Current().State != ApSuperseded {
 		t.Fatalf("%s %s", tk.Status, tk.Current().State)
 	}
-	wantErr(t, w.worker("w2").Execute(w.task), ErrNotApproved)
+	if err := w.worker("w2").Execute(w.task); err != nil {
+		t.Fatal(err)
+	}
 	if len(w.svc.Calls) != 0 || len(task(t, w).Ops) != 0 {
 		t.Fatal("an approval decided on 5 observations was executed after O6")
 	}
+	askedAgain(t, w)
+}
+
+// askedAgain checks that the executor judged again on six observations and
+// parked the task for a new approval, releasing its lease.
+func askedAgain(t *testing.T, w *world) {
+	t.Helper()
+	tk := task(t, w)
+	cur := tk.Current()
+	if tk.Status != AwaitingApproval || tk.Lease.Owner != "" || cur.ID != "task-1/apr-2" || cur.State != ApPending ||
+		cur.EvidenceVersion != 6 || tk.Approval("task-1/apr-1").State != ApSuperseded || w.m.Calls != 2 {
+		t.Fatalf("not asked again: %s owner %q %+v model %d", tk.Status, tk.Lease.Owner, cur, w.m.Calls)
+	}
+	if v := CheckInvariants(w.s, w.svc); len(v) != 0 {
+		t.Fatal(v)
+	}
+}
+
+// Codex round 2, N1: the task must not stay held after its approval was
+// superseded; recovery runs leave it waiting, and it can be cancelled.
+func TestSupersededApprovalNeverLeavesTaskStuck(t *testing.T) {
+	w := approved(t, idemLookup)
+	if _, err := w.s.Supplement(w.task, "oncall-chen", "pay-3 shows pool errors"); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.worker("w2").Execute(w.task); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 3; i++ {
+		w.c.Advance(time.Hour)
+		Recover(w.worker(fmt.Sprintf("r%d", i)))
+		if tk := task(t, w); tk.Status != AwaitingApproval || len(tk.Approvals) != 2 || w.m.Calls != 2 {
+			t.Fatalf("recovery %d: %s, %d approvals, model %d", i, tk.Status, len(tk.Approvals), w.m.Calls)
+		}
+	}
+	tk, err := w.s.Cancel(w.task, "oncall-li", "handled by hand")
+	if err != nil || tk.Status != Cancelled || tk.Current().State != ApCancelled {
+		t.Fatalf("cancel: %v %+v", err, tk)
+	}
+	if len(w.svc.Calls) != 0 {
+		t.Fatal("rollback sent")
+	}
+}
+
+func TestRecoverJudgesAgainWhenApprovalSuperseded(t *testing.T) {
+	// Nobody holds the task: recovery itself picks it up.
+	w := approved(t, idemLookup)
+	if _, err := w.s.Supplement(w.task, "oncall-li", "pay-3 too"); err != nil {
+		t.Fatal(err)
+	}
+	Recover(w.worker("w2"))
+	askedAgain(t, w)
+	// The executor held the task and exited after O6 arrived.
+	w = approved(t, idemLookup)
+	if _, err := w.s.Claim(w.task, "w1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.s.Supplement(w.task, "oncall-li", "pay-3 too"); err != nil {
+		t.Fatal(err)
+	}
+	w.crash("held when O6 arrived")
+	w.c.Advance(3 * time.Minute)
+	Recover(w.worker("w2"))
+	askedAgain(t, w)
+}
+
+// Invariant 6 must not flag a held task that is still working.
+func TestHeldTaskInvariantAllowsWorkInProgress(t *testing.T) {
+	w := approved(t, idemLookup)
+	w1 := w.worker("w1")
+	tk, _ := w1.claim(w.task) // approved, about to execute
+	clean := func(stage string) {
+		if v := CheckInvariants(w.s, w.svc); len(v) != 0 {
+			t.Fatalf("%s: %v", stage, v)
+		}
+	}
+	clean("claimed")
+	op, err := w.s.StartOp(w.task, w1.Token, tk.Current().ID, tk.Current().Action, "precheck ok")
+	if err != nil {
+		t.Fatal(err)
+	}
+	clean("op in doubt")
+	if err := w.s.FinishOp(w.task, w1.Token, op.ID, OpApplied, "ok", "response"); err != nil {
+		t.Fatal(err)
+	}
+	clean("written back, not accepted")
+}
+
+// A process that exits while investigating leaves a held task with no
+// request yet: recovery runs the investigation, the one model call the task
+// never completed.
+func TestRecoverFinishesAnInterruptedInvestigation(t *testing.T) {
+	w := newWorld(idemLookup)
+	if _, err := w.s.Claim(w.task, "w1"); err != nil {
+		t.Fatal(err)
+	}
+	w.crash("investigating")
+	w.c.Advance(3 * time.Minute)
+	Recover(w.worker("w2"))
+	tk := task(t, w)
+	if tk.Status != AwaitingApproval || tk.Lease.Owner != "" || len(tk.Approvals) != 1 || w.m.Calls != 1 {
+		t.Fatalf("%s %q %d approvals, model %d", tk.Status, tk.Lease.Owner, len(tk.Approvals), w.m.Calls)
+	}
+}
+
+func TestHeldTaskWithNothingApprovedIsHandedOver(t *testing.T) {
+	w := approved(t, idemLookup)
+	w1 := w.worker("w1")
+	tk, err := w1.claim(w.task)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tk.Current().State = ApVoid // a state no path leaves on a held task
+	if err := w1.continueTask(tk); err != nil {
+		t.Fatal(err)
+	}
+	if now := task(t, w); now.Status != HandedOff || now.Lease.Owner != "" || w.m.Calls != 1 {
+		t.Fatalf("%s %q model %d", now.Status, now.Lease.Owner, w.m.Calls)
+	}
+}
+
+func TestSupplementAndExecuteRaceNeverStrandsTheTask(t *testing.T) {
+	counts := map[Status]int{}
+	for i := 0; i < 200; i++ {
+		w := approved(t, idemLookup)
+		var wg sync.WaitGroup
+		var eerr error
+		start := make(chan struct{})
+		wg.Add(2)
+		go func() { defer wg.Done(); <-start; eerr = w.worker("w2").Execute(w.task) }()
+		go func() { defer wg.Done(); <-start; _, _ = w.s.Supplement(w.task, "oncall-li", "pay-3 too") }()
+		close(start)
+		wg.Wait()
+		if eerr != nil {
+			t.Fatalf("round %d: %v", i, eerr)
+		}
+		tk := task(t, w)
+		counts[tk.Status]++
+		switch tk.Status {
+		case Completed: // recorded before O6 arrived
+			if w.svc.Effects != 1 || tk.Ops[0].RecordedAt.After(w.c.Now()) {
+				t.Fatalf("round %d: effects %d", i, w.svc.Effects)
+			}
+		case AwaitingApproval:
+			if len(w.svc.Calls) != 0 || tk.Current().EvidenceVersion != 6 {
+				t.Fatalf("round %d: calls %v %+v", i, w.svc.Calls, tk.Current())
+			}
+		default:
+			t.Fatalf("round %d: task left %s", i, tk.Status)
+		}
+		if v := CheckInvariants(w.s, w.svc); len(v) != 0 {
+			t.Fatalf("round %d: %v", i, v)
+		}
+	}
+	t.Logf("outcomes over 200 rounds: %v", counts)
 }
 
 func TestEvidenceWhileHeldMakesTheExecutorAskAgain(t *testing.T) {
@@ -804,9 +968,11 @@ func TestDecideAndSupplementRaceLeavesNoUsableApproval(t *testing.T) {
 		card := w.card(w.current())
 		var wg sync.WaitGroup
 		var derr, serr error
+		start := make(chan struct{})
 		wg.Add(2)
-		go func() { defer wg.Done(); _, derr = w.s.Decide(w.task, card, "lead-wang", "d-1", true, "") }()
-		go func() { defer wg.Done(); _, serr = w.s.Supplement(w.task, "oncall-li", "pay-3 too") }()
+		go func() { defer wg.Done(); <-start; _, derr = w.s.Decide(w.task, card, "lead-wang", "d-1", true, "") }()
+		go func() { defer wg.Done(); <-start; _, serr = w.s.Supplement(w.task, "oncall-li", "pay-3 too") }()
+		close(start)
 		wg.Wait()
 		if serr != nil {
 			t.Fatal(serr)
@@ -819,10 +985,13 @@ func TestDecideAndSupplementRaceLeavesNoUsableApproval(t *testing.T) {
 		if st := task(t, w).Approval("task-1/apr-1").State; st != ApSuperseded {
 			t.Fatalf("round %d: apr-1 is %s after O6", i, st)
 		}
-		wantErr(t, w.worker("w2").Execute(w.task), ErrNotApproved)
+		if err := w.worker("w2").Execute(w.task); err != nil {
+			t.Fatal(err)
+		}
 		if len(w.svc.Calls) != 0 {
 			t.Fatal("rollback sent on old evidence")
 		}
+		askedAgain(t, w)
 	}
 	t.Logf("both writes succeeded in %d of 200 rounds; apr-1 was superseded every time", both)
 }
@@ -1007,6 +1176,17 @@ func TestSignatureEscapesSeparators(t *testing.T) {
 	b := Action{Tool: "rollback_canary", Args: map[string]string{"service": "payment-api", "version": "v1.8.3"}}
 	if a.Signature() == b.Signature() {
 		t.Fatalf("collision: %s", a.Signature())
+	}
+	// Each separator guards its own collision; drop any one escape and a
+	// pair below shares a signature.
+	for _, p := range [][2]Action{
+		{{Tool: "t", Args: map[string]string{"a": "1,b", "c": "2"}}, {Tool: "t", Args: map[string]string{"a": "1", "b,c": "2"}}}, // ','
+		{{Tool: "t", Args: map[string]string{"a": "%2C"}}, {Tool: "t", Args: map[string]string{"a": ","}}},                       // '%'
+		{{Tool: "a(b", Args: map[string]string{"x": "y"}}, {Tool: "a", Args: map[string]string{"b(x": "y"}}},                     // '('
+	} {
+		if p[0].Signature() == p[1].Signature() {
+			t.Errorf("collision: %s", p[0].Signature())
+		}
 	}
 	c := Action{Tool: "t", Args: map[string]string{"a=b": "c"}}
 	d := Action{Tool: "t", Args: map[string]string{"a": "b=c"}}

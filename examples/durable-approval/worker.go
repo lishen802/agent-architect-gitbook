@@ -113,12 +113,19 @@ func (c *ChangeService) CallCount(opID string) int {
 type Model struct {
 	mu    sync.Mutex
 	Calls int
+	Seen  []int  // observations seen by each call, in order
+	While func() // test hook: runs while the model is "thinking"
 }
 
 func (m *Model) Propose(evidence []Observation) Action {
 	m.mu.Lock()
 	m.Calls++
+	m.Seen = append(m.Seen, len(evidence))
+	hook := m.While
 	m.mu.Unlock()
+	if hook != nil {
+		hook()
+	}
 	return Action{Tool: "rollback_canary", Args: map[string]string{"service": "payment-api", "version": "v1.8.3"}}
 }
 
@@ -168,13 +175,27 @@ func (w *Worker) Investigate(id string) (*Approval, error) {
 // work, or a request superseded by new evidence. A standing request is read
 // from the record, never proposed again.
 func (w *Worker) request(id string) (*Approval, error) {
-	t, err := w.S.Get(id)
-	if err != nil {
-		return nil, err
+	for n := 1; ; n++ {
+		t, err := w.S.Get(id)
+		if err != nil {
+			return nil, err
+		}
+		a := w.Model.Propose(t.Evidence)
+		ap, err := w.S.RequestApproval(id, w.Token, requester, a, rollbackPreconditions, len(t.Evidence))
+		if !errors.Is(err, ErrStaleEvidence) {
+			return ap, err
+		}
+		// Evidence arrived while the model was thinking: judge again on all
+		// of it. If it keeps arriving, a person judges instead.
+		if n == maxProposals {
+			return nil, w.S.Handoff(id, w.Token, fmt.Sprintf("evidence changed during each of %d proposals; judge by hand", n))
+		}
 	}
-	a := w.Model.Propose(t.Evidence)
-	return w.S.RequestApproval(id, w.Token, requester, a, rollbackPreconditions)
 }
+
+// maxProposals bounds how often one claim re-judges because evidence kept
+// arriving during the model call.
+const maxProposals = 3
 
 func (w *Worker) propose(id string) error {
 	_, err := w.request(id)
@@ -211,7 +232,12 @@ func (w *Worker) continueTask(t *Task) error {
 	}
 	if ap.State != ApApproved {
 		// Holding a task with nothing to execute helps nobody: hand it over.
-		return w.S.Handoff(t.ID, w.Token, ap.ID+" is "+ap.State+", nothing approved to execute")
+		msg := ap.ID + " is " + ap.State + ", nothing approved to execute"
+		if n := len(t.Ops); n > 0 && t.Ops[n-1].ApprovalID == ap.ID {
+			op := t.Ops[n-1]
+			msg += "; " + op.ID + " (" + op.Signature + ") is " + op.State
+		}
+		return w.S.Handoff(t.ID, w.Token, msg)
 	}
 	for _, p := range ap.Preconditions {
 		if got := w.Env.Read(p.Key); got != p.Want {

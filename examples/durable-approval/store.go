@@ -269,8 +269,11 @@ func (s *Store) Heartbeat(id string, token int64) error {
 
 // RequestApproval parks the task and releases the lease. The request
 // carries the exact action, the evidence shown, the conditions to re-check
-// and the deadlines, all computed by the store.
-func (s *Store) RequestApproval(id string, token int64, requester string, a Action, pre []Precondition) (*Approval, error) {
+// and the deadlines, all computed by the store. basedOn is the number of
+// observations the proposal was made on; if evidence arrived while the
+// model was thinking, the request is refused, so an approver never sees
+// evidence the proposal did not.
+func (s *Store) RequestApproval(id string, token int64, requester string, a Action, pre []Precondition, basedOn int) (*Approval, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	cur, next, err := s.owned(id, token)
@@ -285,6 +288,9 @@ func (s *Store) RequestApproval(id string, token int64, requester string, a Acti
 	}
 	if len(pre) == 0 {
 		return nil, ErrNoPreconditions
+	}
+	if basedOn != len(cur.Evidence) {
+		return nil, ErrStaleEvidence // the proposal saw fewer observations than the card would show
 	}
 	now := s.clock.Now()
 	detail := ""

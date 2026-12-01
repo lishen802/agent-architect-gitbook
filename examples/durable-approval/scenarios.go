@@ -154,7 +154,7 @@ func (w *world) outcome(name string) *Outcome {
 	for _, e := range w.s.Journal() {
 		o.Journal = append(o.Journal, fmt.Sprintf("%s v%d %s %s: %s", e.At, e.Version, e.Actor, e.Event, e.Detail))
 	}
-	o.Invariants = append(append([]string(nil), w.viol...), CheckInvariants(w.s, w.svc)...)
+	o.Invariants = append(append(append([]string(nil), w.viol...), CheckInvariants(w.s, w.svc)...), CheckAtRest(w.s)...)
 	if len(o.Invariants) == 0 {
 		o.Invariants = []string{"ok"}
 	}
@@ -170,7 +170,13 @@ func (w *world) outcome(name string) *Outcome {
 //  3. a service without idempotency keys never sees the same op twice;
 //  4. each decision ID appears in at most one journal entry;
 //  5. a completed task has no op in doubt; a task handed off with an op in
-//     doubt says which op to check.
+//     doubt says which op to check;
+//  6. a held task has something to do: an op in doubt, an approved action
+//     to execute or a consumed one to accept; or it is being judged, with
+//     no request or a superseded one, under a lease that has not expired.
+//
+// The checker holds at any moment, also while executors are working.
+// CheckAtRest adds what must hold once no executor is working.
 func CheckInvariants(s *Store, svc *ChangeService) []string {
 	var v []string
 	pol := s.Policy()
@@ -189,11 +195,14 @@ func CheckInvariants(s *Store, svc *ChangeService) []string {
 				v = append(v, a.ID+" consumed more than once")
 			}
 		}
-		// A held task must have something to do: an op in doubt, an approved
-		// action to execute, or a consumed one to accept. Anything else is a
-		// task stuck with its lease.
+		// A held task must have something to do, or be in the middle of a
+		// judgment by a live executor. Anything else is a task stuck with its
+		// lease: nobody moves it, and it cannot be cancelled while held.
 		if t.Status.Held() && t.OpenOp() == nil {
-			if a := t.Current(); a == nil || (a.State != ApApproved && a.State != ApConsumed) {
+			a := t.Current()
+			working := a != nil && (a.State == ApApproved || a.State == ApConsumed)
+			judging := (a == nil || a.State == ApSuperseded) && s.clock.Now().Before(t.Lease.Expires)
+			if !working && !judging {
 				v = append(v, id+" held with nothing to execute")
 			}
 		}
@@ -251,6 +260,19 @@ func CheckInvariants(s *Store, svc *ChangeService) []string {
 	for d, c := range dec {
 		if c > 1 {
 			v = append(v, "decision recorded twice: "+d)
+		}
+	}
+	return v
+}
+
+// CheckAtRest holds when no executor is working, as at the end of every
+// scenario: every executor call has returned, so no task is still held.
+// An executor that returns while holding a task leaves it to lease expiry.
+func CheckAtRest(s *Store) []string {
+	var v []string
+	for _, id := range s.TaskIDs() {
+		if t, _ := s.Get(id); t.Status.Held() {
+			v = append(v, id+" still held at rest ("+string(t.Status)+")")
 		}
 	}
 	return v

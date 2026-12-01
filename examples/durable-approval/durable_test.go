@@ -120,7 +120,7 @@ func TestRequestNeedsEvidence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = w.s.RequestApproval(id, tk.Lease.Token, requester, Action{Tool: "rollback_canary"}, nil)
+	_, err = w.s.RequestApproval(id, tk.Lease.Token, requester, Action{Tool: "rollback_canary"}, nil, 0)
 	wantErr(t, err, ErrNoEvidence)
 }
 
@@ -495,7 +495,7 @@ func TestAcceptRefusedWhileOpInDoubt(t *testing.T) {
 	w1.CrashAt = "after_record"
 	_ = w1.Execute(w.task)
 	wantErr(t, w.s.Accept(w.task, w1.Token, "done"), ErrOpOpen)
-	_, err := w.s.RequestApproval(w.task, w1.Token, requester, Action{Tool: "x"}, nil)
+	_, err := w.s.RequestApproval(w.task, w1.Token, requester, Action{Tool: "x"}, nil, len(task(t, w).Evidence))
 	wantErr(t, err, ErrOpOpen)
 }
 
@@ -731,12 +731,16 @@ func TestInvariantCheckerCatchesEachViolation(t *testing.T) {
 			w.s.st.Journal = append(w.s.st.Journal, Entry{Task: "task-1", Event: EvApprove, Detail: "task-1/apr-9 approved x (d-1)"})
 		}},
 		{"5 completed in doubt", "completed with an op in doubt", func(w *world, tk *Task) { tk.Ops[0].State = OpUnknown }},
-		{"6 held with nothing to do", "held with nothing to execute", func(w *world, tk *Task) {
-			tk.Status, tk.Approvals[0].State, tk.Lease.Owner = Running, ApSuperseded, "w9"
+		// Invariant 6: a judgment needs a live lease; other states need work.
+		{"6 superseded, lease expired", "held with nothing to execute", func(w *world, tk *Task) {
+			tk.Status, tk.Approvals[0].State, tk.Lease.Owner, tk.Lease.Expires = Running, ApSuperseded, "w9", w.c.Now()
 		}},
-		{"6 held with no request", "held with nothing to execute", func(w *world, tk *Task) {
+		{"6 no request, lease expired", "held with nothing to execute", func(w *world, tk *Task) {
 			w.svc = NewChangeService(idemLookup, w.env) // no calls, so only invariant 6 can fire
-			tk.Status, tk.Approvals, tk.Ops, tk.Lease.Owner = Running, nil, nil, "w9"
+			tk.Status, tk.Approvals, tk.Ops, tk.Lease.Owner, tk.Lease.Expires = Running, nil, nil, "w9", w.c.Now()
+		}},
+		{"6 voided approval, live lease", "held with nothing to execute", func(w *world, tk *Task) {
+			tk.Status, tk.Approvals[0].State, tk.Lease.Owner, tk.Lease.Expires = Running, ApVoid, "w9", w.c.Now().Add(time.Minute)
 		}},
 		{"5 handoff without op", "handed off without naming", func(w *world, tk *Task) {
 			tk.Ops[0].State, tk.Status, tk.Outcome = OpUnknown, HandedOff, "handed off: check later"
@@ -860,6 +864,28 @@ func TestHeldTaskInvariantAllowsWorkInProgress(t *testing.T) {
 		t.Fatal(err)
 	}
 	clean("written back, not accepted")
+
+	// Judging: no request yet, or a superseded one, under a live lease.
+	w = newWorld(idemLookup)
+	if _, err := w.s.Claim(w.task, "w1"); err != nil {
+		t.Fatal(err)
+	}
+	clean("investigating")
+	if v := CheckAtRest(w.s); len(v) != 1 {
+		t.Fatalf("at rest a held task is reported: %v", v)
+	}
+	w = approved(t, idemLookup)
+	if _, err := w.s.Claim(w.task, "w1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.s.Supplement(w.task, "oncall-li", "pay-3 too"); err != nil {
+		t.Fatal(err)
+	}
+	clean("judging again after O6")
+	w.c.Advance(3 * time.Minute)
+	if v := CheckInvariants(w.s, w.svc); !containsStr(fmt.Sprint(v), "held with nothing to execute") {
+		t.Fatalf("expired lease with nothing to do not reported: %v", v)
+	}
 }
 
 // A process that exits while investigating leaves a held task with no
@@ -913,9 +939,19 @@ func TestSupplementAndExecuteRaceNeverStrandsTheTask(t *testing.T) {
 		tk := task(t, w)
 		counts[tk.Status]++
 		switch tk.Status {
-		case Completed: // recorded before O6 arrived
-			if w.svc.Effects != 1 || tk.Ops[0].RecordedAt.After(w.c.Now()) {
-				t.Fatalf("round %d: effects %d", i, w.svc.Effects)
+		case Completed: // recorded before O6 arrived, under the approval of 5
+			started, added := 0, 0
+			for _, e := range w.s.Journal() {
+				switch e.Event {
+				case EvOpStarted:
+					started = e.Seq
+				case EvSupplement:
+					added = e.Seq
+				}
+			}
+			ap := tk.Approval(tk.Ops[0].ApprovalID)
+			if w.svc.Effects != 1 || started == 0 || (added != 0 && added < started) || ap.EvidenceVersion != 5 {
+				t.Fatalf("round %d: effects %d, op_started #%d, supplement #%d, approval on %d", i, w.svc.Effects, started, added, ap.EvidenceVersion)
 			}
 		case AwaitingApproval:
 			if len(w.svc.Calls) != 0 || tk.Current().EvidenceVersion != 6 {
@@ -959,6 +995,145 @@ func TestStartOpRefusesEvidenceAddedByAnyPath(t *testing.T) {
 	w.s.st.Tasks[w.task].Evidence = append(w.s.st.Tasks[w.task].Evidence, Observation{ID: "O6", Text: "x"})
 	_, err := w.s.StartOp(w.task, w1.Token, tk.Current().ID, tk.Current().Action, "precheck ok")
 	wantErr(t, err, ErrStaleEvidence)
+	// The executor meets the same refusal and asks again on six observations.
+	if err := w1.continueTask(tk); err != nil {
+		t.Fatal(err)
+	}
+	askedAgain(t, w)
+}
+
+// Codex round 3, P1: evidence that arrives while the model is thinking must
+// not be bound to a request the model never saw it in.
+func TestRequestBindsTheEvidenceTheModelSaw(t *testing.T) {
+	w := approved(t, idemLookup)
+	if _, err := w.s.Supplement(w.task, "oncall-li", "O6"); err != nil {
+		t.Fatal(err)
+	}
+	// Codex's interleaving, step by step.
+	wk := w.worker("w9")
+	if _, err := wk.claim(w.task); err != nil {
+		t.Fatal(err)
+	}
+	snap, _ := w.s.Get(w.task)
+	a := w.m.Propose(snap.Evidence)
+	if _, err := w.s.Supplement(w.task, "oncall-chen", "O7 arrives while the model is thinking"); err != nil {
+		t.Fatal(err)
+	}
+	_, err := w.s.RequestApproval(w.task, wk.Token, requester, a, rollbackPreconditions, len(snap.Evidence))
+	wantErr(t, err, ErrStaleEvidence)
+	// The executor's own path: it judges again on all seven.
+	if err := wk.continueTask(task(t, w)); err != nil {
+		t.Fatal(err)
+	}
+	tk := task(t, w)
+	if tk.Status != AwaitingApproval || tk.Current().EvidenceVersion != 7 || w.m.Seen[len(w.m.Seen)-1] != 7 {
+		t.Fatalf("%s %+v seen %v", tk.Status, tk.Current(), w.m.Seen)
+	}
+}
+
+func TestEvidenceDuringProposalMakesTheExecutorJudgeAgain(t *testing.T) {
+	w := approved(t, idemLookup)
+	if _, err := w.s.Supplement(w.task, "oncall-li", "O6"); err != nil {
+		t.Fatal(err)
+	}
+	once := false
+	w.m.While = func() {
+		if !once {
+			once = true
+			if _, err := w.s.Supplement(w.task, "oncall-chen", "O7"); err != nil {
+				t.Error(err)
+			}
+		}
+	}
+	if err := w.worker("w2").Execute(w.task); err != nil {
+		t.Fatal(err)
+	}
+	tk := task(t, w)
+	for _, ap := range tk.Approvals[1:] {
+		if ap.State == ApPending && ap.EvidenceVersion != w.m.Seen[len(w.m.Seen)-1] {
+			t.Fatalf("request on %d observations, model saw %v", ap.EvidenceVersion, w.m.Seen)
+		}
+	}
+	if tk.Status != AwaitingApproval || len(tk.Approvals) != 2 || tk.Current().EvidenceVersion != 7 ||
+		fmt.Sprint(w.m.Seen) != "[5 6 7]" || len(w.svc.Calls) != 0 {
+		t.Fatalf("%s %d approvals %+v seen %v", tk.Status, len(tk.Approvals), tk.Current(), w.m.Seen)
+	}
+}
+
+func TestEvidenceThatKeepsArrivingGoesToAPerson(t *testing.T) {
+	w := approved(t, idemLookup)
+	if _, err := w.s.Supplement(w.task, "oncall-li", "O6"); err != nil {
+		t.Fatal(err)
+	}
+	w.m.While = func() {
+		if w.m.Calls > 10 {
+			t.Fatal("the executor re-judges without a bound")
+		}
+		_, _ = w.s.Supplement(w.task, "oncall-chen", "more")
+	}
+	if err := w.worker("w2").Execute(w.task); err != nil {
+		t.Fatal(err)
+	}
+	tk := task(t, w)
+	if tk.Status != HandedOff || tk.Lease.Owner != "" || w.m.Calls != 1+maxProposals || len(tk.Approvals) != 1 ||
+		!containsStr(tk.Outcome, "judge by hand") {
+		t.Fatalf("%s %q model %d approvals %d %q", tk.Status, tk.Lease.Owner, w.m.Calls, len(tk.Approvals), tk.Outcome)
+	}
+}
+
+// Each scenario's report runs the at-rest check, so a scenario that ends
+// with a held task cannot report ok.
+func TestScenarioReportIncludesAtRestCheck(t *testing.T) {
+	w := approved(t, idemLookup)
+	if _, err := w.s.Claim(w.task, "w1"); err != nil {
+		t.Fatal(err)
+	}
+	if o := w.outcome("left_held"); !containsStr(fmt.Sprint(o.Invariants), "still held at rest") {
+		t.Fatalf("%v", o.Invariants)
+	}
+}
+
+func TestHandoffNamesTheOpThatDidNotApply(t *testing.T) {
+	w := approved(t, idemLookup)
+	w1 := w.worker("w1")
+	tk, _ := w1.claim(w.task)
+	op, err := w.s.StartOp(w.task, w1.Token, tk.Current().ID, tk.Current().Action, "precheck ok")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.s.FinishOp(w.task, w1.Token, op.ID, OpNotApplied, "rejected by change service", "response"); err != nil {
+		t.Fatal(err)
+	}
+	if err := w1.continueTask(task(t, w)); err != nil {
+		t.Fatal(err)
+	}
+	now := task(t, w)
+	if now.Status != HandedOff || !containsStr(now.Outcome, "task-1/op-1") || !containsStr(now.Outcome, "not_applied") ||
+		!containsStr(now.Outcome, "rollback_canary") {
+		t.Fatalf("%s %q", now.Status, now.Outcome)
+	}
+}
+
+// A contract without a stated retention never resends, even with keys.
+func TestZeroRetentionNeverResends(t *testing.T) {
+	w := approved(t, Contract{IdempotentKey: true})
+	w1 := w.worker("w1")
+	w1.CrashAt = "after_record"
+	_ = w1.Execute(w.task)
+	w.crash("after record")
+	w.c.Advance(3 * time.Minute)
+	w2 := w.worker("w2")
+	Recover(w2)
+	for i := 0; i < 2; i++ {
+		w.c.Advance(time.Minute)
+		if err := w2.CheckDue(w.task); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tk := task(t, w)
+	if tk.Status != HandedOff || len(w.svc.Calls) != 0 || tk.Ops[0].State != OpUnknown || !containsStr(tk.Outcome, "task-1/op-1") {
+		t.Fatalf("%s calls %v %+v %q", tk.Status, w.svc.Calls, tk.Ops[0], tk.Outcome)
+	}
 }
 
 func TestDecideAndSupplementRaceLeavesNoUsableApproval(t *testing.T) {
@@ -1003,7 +1178,7 @@ func TestNewRequestSupersedesUnusedApproval(t *testing.T) {
 	if _, err := w2.claim(w.task); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.s.RequestApproval(w.task, w2.Token, requester, apr1.Action, rollbackPreconditions); err != nil {
+	if _, err := w.s.RequestApproval(w.task, w2.Token, requester, apr1.Action, rollbackPreconditions, len(task(t, w).Evidence)); err != nil {
 		t.Fatal(err)
 	}
 	if st := task(t, w).Approval(apr1.ID).State; st != ApSuperseded {
@@ -1025,7 +1200,7 @@ func TestTwoApprovalsCannotBothExecute(t *testing.T) {
 	apr1 := w.current()
 	w2 := w.worker("w2")
 	_, _ = w2.claim(w.task)
-	if _, err := w.s.RequestApproval(w.task, w2.Token, requester, apr1.Action, rollbackPreconditions); err != nil {
+	if _, err := w.s.RequestApproval(w.task, w2.Token, requester, apr1.Action, rollbackPreconditions, len(task(t, w).Evidence)); err != nil {
 		t.Fatal(err)
 	}
 	w.approve("lead-zhao", "d-9")
@@ -1058,11 +1233,11 @@ func TestRequestNeedsPreconditionsAndChecksThemAll(t *testing.T) {
 	if _, err := w1.claim(w.task); err != nil {
 		t.Fatal(err)
 	}
-	_, err := w.s.RequestApproval(w.task, w1.Token, requester, Action{Tool: "rollback_canary"}, nil)
+	_, err := w.s.RequestApproval(w.task, w1.Token, requester, Action{Tool: "rollback_canary"}, nil, len(task(t, w).Evidence))
 	wantErr(t, err, ErrNoPreconditions)
 	two := append(append([]Precondition(nil), rollbackPreconditions...), Precondition{Key: "freeze:payment-api", Want: "off"})
 	a := Action{Tool: "rollback_canary", Args: map[string]string{"service": "payment-api", "version": "v1.8.3"}}
-	if _, err := w.s.RequestApproval(w.task, w1.Token, requester, a, two); err != nil {
+	if _, err := w.s.RequestApproval(w.task, w1.Token, requester, a, two, len(task(t, w).Evidence)); err != nil {
 		t.Fatal(err)
 	}
 	w.c.Advance(time.Minute)
@@ -1080,7 +1255,7 @@ func TestRequestNeedsPreconditionsAndChecksThemAll(t *testing.T) {
 	if _, err := w1.claim(w.task); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.s.RequestApproval(w.task, w1.Token, requester, a, two); err != nil {
+	if _, err := w.s.RequestApproval(w.task, w1.Token, requester, a, two, len(task(t, w).Evidence)); err != nil {
 		t.Fatal(err)
 	}
 	w.c.Advance(time.Minute)

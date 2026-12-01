@@ -1,0 +1,500 @@
+{
+  "note": "teaching scenarios; approvers, times, contracts and faults are constructed, no model or network is used",
+  "scenarios": [
+    {
+      "name": "approved_and_executed",
+      "status": "completed",
+      "outcome": "completed: rolled back payment-api v1.8.3 on pay-7,pay-9 (task-1/op-1)",
+      "model_calls": 1,
+      "service_calls": 1,
+      "effects": 1,
+      "approvals": [
+        {
+          "id": "task-1/apr-1",
+          "signature": "rollback_canary(service=payment-api,version=v1.8.3)",
+          "evidence": "5 observations",
+          "state": "consumed",
+          "decided_by": "lead-wang",
+          "op_id": "task-1/op-1"
+        }
+      ],
+      "ops": [
+        {
+          "id": "task-1/op-1",
+          "approval_id": "task-1/apr-1",
+          "state": "applied",
+          "resolved_by": "response"
+        }
+      ],
+      "journal": [
+        "10:12:00 v1 oncall-li submit: investigate payment-api 5xx alert",
+        "10:12:00 v2 w1 claim: token 1",
+        "10:12:00 v3 agent:alert-assistant request_approval: task-1/apr-1 rollback_canary(service=payment-api,version=v1.8.3)",
+        "10:16:00 v4 lead-wang approve: task-1/apr-1 approved rollback_canary(service=payment-api,version=v1.8.3) (d-1)",
+        "10:16:00 v5 w1 claim: token 2",
+        "10:16:00 v6 w1 op_started: task-1/op-1 recorded before send; precheck ok: canary:payment-api",
+        "10:16:00 v7 w1 op_finished: task-1/op-1 applied by response",
+        "10:16:00 v8 w1 accept: completed: rolled back payment-api v1.8.3 on pay-7,pay-9 (task-1/op-1)"
+      ],
+      "invariants": [
+        "ok"
+      ]
+    },
+    {
+      "name": "crash_while_waiting",
+      "status": "completed",
+      "outcome": "completed: rolled back payment-api v1.8.3 on pay-7,pay-9 (task-1/op-1)",
+      "model_calls": 1,
+      "service_calls": 1,
+      "effects": 1,
+      "approvals": [
+        {
+          "id": "task-1/apr-1",
+          "signature": "rollback_canary(service=payment-api,version=v1.8.3)",
+          "evidence": "5 observations",
+          "state": "consumed",
+          "decided_by": "lead-zhao",
+          "op_id": "task-1/op-1"
+        }
+      ],
+      "ops": [
+        {
+          "id": "task-1/op-1",
+          "approval_id": "task-1/apr-1",
+          "state": "applied",
+          "resolved_by": "response"
+        }
+      ],
+      "recovery": [
+        "10:12:00 process exited right after requesting approval; store reopened from disk",
+        "task-1: waiting for task-1/apr-1, nothing held, nothing to do",
+        "task-1: task-1/apr-1 approved, re-check conditions and execute",
+        "task-1: now completed"
+      ],
+      "journal": [
+        "10:12:00 v1 oncall-li submit: investigate payment-api 5xx alert",
+        "10:12:00 v2 w1 claim: token 1",
+        "10:12:00 v3 agent:alert-assistant request_approval: task-1/apr-1 rollback_canary(service=payment-api,version=v1.8.3)",
+        "10:20:00 v4 lead-zhao approve: task-1/apr-1 approved rollback_canary(service=payment-api,version=v1.8.3) (d-1)",
+        "10:20:00 v5 w2 claim: token 2",
+        "10:20:00 v6 w2 op_started: task-1/op-1 recorded before send; precheck ok: canary:payment-api",
+        "10:20:00 v7 w2 op_finished: task-1/op-1 applied by response",
+        "10:20:00 v8 w2 accept: completed: rolled back payment-api v1.8.3 on pay-7,pay-9 (task-1/op-1)"
+      ],
+      "invariants": [
+        "ok"
+      ]
+    },
+    {
+      "name": "crash_after_record",
+      "status": "completed",
+      "outcome": "completed: rolled back payment-api v1.8.3 on pay-7,pay-9 (task-1/op-1)",
+      "model_calls": 1,
+      "service_calls": 1,
+      "effects": 1,
+      "approvals": [
+        {
+          "id": "task-1/apr-1",
+          "signature": "rollback_canary(service=payment-api,version=v1.8.3)",
+          "evidence": "5 observations",
+          "state": "consumed",
+          "decided_by": "lead-wang",
+          "op_id": "task-1/op-1"
+        }
+      ],
+      "ops": [
+        {
+          "id": "task-1/op-1",
+          "approval_id": "task-1/apr-1",
+          "state": "applied",
+          "resolved_by": "resend with same op ID"
+        }
+      ],
+      "recovery": [
+        "10:15:00 process exited after recording the op, before sending; store reopened from disk",
+        "task-1: reclaimed with token 3",
+        "task-1: task-1/op-1 in doubt, reconcile by op ID",
+        "task-1: now completed"
+      ],
+      "journal": [
+        "10:12:00 v1 oncall-li submit: investigate payment-api 5xx alert",
+        "10:12:00 v2 w1 claim: token 1",
+        "10:12:00 v3 agent:alert-assistant request_approval: task-1/apr-1 rollback_canary(service=payment-api,version=v1.8.3)",
+        "10:15:00 v4 lead-wang approve: task-1/apr-1 approved rollback_canary(service=payment-api,version=v1.8.3) (d-1)",
+        "10:15:00 v5 w1 claim: token 2",
+        "10:15:00 v6 w1 op_started: task-1/op-1 recorded before send; precheck ok: canary:payment-api",
+        "10:18:00 v7 w2 reclaim: token 3",
+        "10:18:00 v8 w2 op_finished: task-1/op-1 applied by resend with same op ID",
+        "10:18:00 v9 w2 accept: completed: rolled back payment-api v1.8.3 on pay-7,pay-9 (task-1/op-1)"
+      ],
+      "invariants": [
+        "ok"
+      ]
+    },
+    {
+      "name": "crash_after_send",
+      "status": "completed",
+      "outcome": "completed: rolled back payment-api v1.8.3 on pay-7,pay-9 (task-1/op-1)",
+      "model_calls": 1,
+      "service_calls": 1,
+      "effects": 1,
+      "approvals": [
+        {
+          "id": "task-1/apr-1",
+          "signature": "rollback_canary(service=payment-api,version=v1.8.3)",
+          "evidence": "5 observations",
+          "state": "consumed",
+          "decided_by": "lead-wang",
+          "op_id": "task-1/op-1"
+        }
+      ],
+      "ops": [
+        {
+          "id": "task-1/op-1",
+          "approval_id": "task-1/apr-1",
+          "state": "applied",
+          "resolved_by": "lookup"
+        }
+      ],
+      "recovery": [
+        "10:15:00 process exited after the rollback took effect, before writing back; store reopened from disk",
+        "task-1: reclaimed with token 3",
+        "task-1: task-1/op-1 in doubt, reconcile by op ID",
+        "task-1: now completed"
+      ],
+      "journal": [
+        "10:12:00 v1 oncall-li submit: investigate payment-api 5xx alert",
+        "10:12:00 v2 w1 claim: token 1",
+        "10:12:00 v3 agent:alert-assistant request_approval: task-1/apr-1 rollback_canary(service=payment-api,version=v1.8.3)",
+        "10:15:00 v4 lead-wang approve: task-1/apr-1 approved rollback_canary(service=payment-api,version=v1.8.3) (d-1)",
+        "10:15:00 v5 w1 claim: token 2",
+        "10:15:00 v6 w1 op_started: task-1/op-1 recorded before send; precheck ok: canary:payment-api",
+        "10:18:00 v7 w2 reclaim: token 3",
+        "10:18:00 v8 w2 op_finished: task-1/op-1 applied by lookup",
+        "10:18:00 v9 w2 accept: completed: rolled back payment-api v1.8.3 on pay-7,pay-9 (task-1/op-1)"
+      ],
+      "invariants": [
+        "ok"
+      ]
+    },
+    {
+      "name": "lost_response_lagging_lookup",
+      "status": "completed",
+      "outcome": "completed: rolled back payment-api v1.8.3 on pay-7,pay-9 (task-1/op-1)",
+      "model_calls": 1,
+      "service_calls": 1,
+      "effects": 1,
+      "approvals": [
+        {
+          "id": "task-1/apr-1",
+          "signature": "rollback_canary(service=payment-api,version=v1.8.3)",
+          "evidence": "5 observations",
+          "state": "consumed",
+          "decided_by": "lead-wang",
+          "op_id": "task-1/op-1"
+        }
+      ],
+      "ops": [
+        {
+          "id": "task-1/op-1",
+          "approval_id": "task-1/apr-1",
+          "state": "applied",
+          "resolved_by": "lookup",
+          "checks": 2
+        }
+      ],
+      "journal": [
+        "10:12:00 v1 oncall-li submit: investigate payment-api 5xx alert",
+        "10:12:00 v2 w1 claim: token 1",
+        "10:12:00 v3 agent:alert-assistant request_approval: task-1/apr-1 rollback_canary(service=payment-api,version=v1.8.3)",
+        "10:15:00 v4 lead-wang approve: task-1/apr-1 approved rollback_canary(service=payment-api,version=v1.8.3) (d-1)",
+        "10:15:00 v5 w1 claim: token 2",
+        "10:15:00 v6 w1 op_started: task-1/op-1 recorded before send; precheck ok: canary:payment-api",
+        "10:15:00 v7 w1 op_unknown: task-1/op-1 check 1: not visible by op ID",
+        "10:16:00 v8 w1 op_unknown: task-1/op-1 check 2: not visible by op ID",
+        "10:17:00 v9 w1 op_finished: task-1/op-1 applied by lookup",
+        "10:17:00 v10 w1 accept: completed: rolled back payment-api v1.8.3 on pay-7,pay-9 (task-1/op-1)"
+      ],
+      "invariants": [
+        "ok"
+      ]
+    },
+    {
+      "name": "unknown_goes_to_human",
+      "status": "handed_off",
+      "outcome": "handed off: result of task-1/op-1 unknown after 3 checks; do not resend, check the change log by op ID",
+      "model_calls": 1,
+      "service_calls": 1,
+      "effects": 0,
+      "approvals": [
+        {
+          "id": "task-1/apr-1",
+          "signature": "rollback_canary(service=payment-api,version=v1.8.3)",
+          "evidence": "5 observations",
+          "state": "consumed",
+          "decided_by": "lead-wang",
+          "op_id": "task-1/op-1"
+        }
+      ],
+      "ops": [
+        {
+          "id": "task-1/op-1",
+          "approval_id": "task-1/apr-1",
+          "state": "unknown",
+          "checks": 3
+        }
+      ],
+      "journal": [
+        "10:12:00 v1 oncall-li submit: investigate payment-api 5xx alert",
+        "10:12:00 v2 w1 claim: token 1",
+        "10:12:00 v3 agent:alert-assistant request_approval: task-1/apr-1 rollback_canary(service=payment-api,version=v1.8.3)",
+        "10:15:00 v4 lead-wang approve: task-1/apr-1 approved rollback_canary(service=payment-api,version=v1.8.3) (d-1)",
+        "10:15:00 v5 w1 claim: token 2",
+        "10:15:00 v6 w1 op_started: task-1/op-1 recorded before send; precheck ok: canary:payment-api",
+        "10:15:00 v7 w1 op_unknown: task-1/op-1 check 1: not visible by op ID",
+        "10:16:00 v8 w1 op_unknown: task-1/op-1 check 2: not visible by op ID",
+        "10:17:00 v9 w1 op_unknown: task-1/op-1 check 3: not visible by op ID",
+        "10:17:00 v10 w1 handoff: result of task-1/op-1 unknown after 3 checks; do not resend, check the change log by op ID"
+      ],
+      "invariants": [
+        "ok"
+      ]
+    },
+    {
+      "name": "duplicate_approval",
+      "status": "completed",
+      "outcome": "completed: rolled back payment-api v1.8.3 on pay-7,pay-9 (task-1/op-1)",
+      "model_calls": 1,
+      "service_calls": 1,
+      "effects": 1,
+      "approvals": [
+        {
+          "id": "task-1/apr-1",
+          "signature": "rollback_canary(service=payment-api,version=v1.8.3)",
+          "evidence": "5 observations",
+          "state": "consumed",
+          "decided_by": "lead-wang",
+          "op_id": "task-1/op-1"
+        }
+      ],
+      "ops": [
+        {
+          "id": "task-1/op-1",
+          "approval_id": "task-1/apr-1",
+          "state": "applied",
+          "resolved_by": "response"
+        }
+      ],
+      "refused": [
+        "lead-wang d-7 delivered again -> duplicate, no change",
+        "lead-zhao d-8 approve -> already_decided",
+        "lead-zhao reuses d-7 -> decision_id_reused"
+      ],
+      "journal": [
+        "10:12:00 v1 oncall-li submit: investigate payment-api 5xx alert",
+        "10:12:00 v2 w1 claim: token 1",
+        "10:12:00 v3 agent:alert-assistant request_approval: task-1/apr-1 rollback_canary(service=payment-api,version=v1.8.3)",
+        "10:14:00 v4 lead-wang approve: task-1/apr-1 approved rollback_canary(service=payment-api,version=v1.8.3) (d-7)",
+        "10:14:00 v5 w1 claim: token 2",
+        "10:14:00 v6 w1 op_started: task-1/op-1 recorded before send; precheck ok: canary:payment-api",
+        "10:14:00 v7 w1 op_finished: task-1/op-1 applied by response",
+        "10:14:00 v8 w1 accept: completed: rolled back payment-api v1.8.3 on pay-7,pay-9 (task-1/op-1)"
+      ],
+      "invariants": [
+        "ok"
+      ]
+    },
+    {
+      "name": "approver_rules",
+      "status": "completed",
+      "outcome": "completed: rolled back payment-api v1.8.3 on pay-7,pay-9 (task-1/op-1)",
+      "model_calls": 1,
+      "service_calls": 1,
+      "effects": 1,
+      "approvals": [
+        {
+          "id": "task-1/apr-1",
+          "signature": "rollback_canary(service=payment-api,version=v1.8.3)",
+          "evidence": "5 observations",
+          "state": "consumed",
+          "decided_by": "lead-wang",
+          "op_id": "task-1/op-1"
+        }
+      ],
+      "ops": [
+        {
+          "id": "task-1/op-1",
+          "approval_id": "task-1/apr-1",
+          "state": "applied",
+          "resolved_by": "response"
+        }
+      ],
+      "refused": [
+        "agent approves its own request -> not_an_approver",
+        "initiator oncall-li approves -> self_approval",
+        "oncall-chen (not an approver) approves -> not_an_approver",
+        "lead-wang approves a card with other arguments -> stale_card",
+        "lead-wang approves a card built on 4 observations -> stale_card",
+        "executor records rollback to v1.8.2 under the approval -> signature_mismatch"
+      ],
+      "journal": [
+        "10:12:00 v1 oncall-li submit: investigate payment-api 5xx alert",
+        "10:12:00 v2 w1 claim: token 1",
+        "10:12:00 v3 agent:alert-assistant request_approval: task-1/apr-1 rollback_canary(service=payment-api,version=v1.8.3)",
+        "10:14:00 v4 lead-wang approve: task-1/apr-1 approved rollback_canary(service=payment-api,version=v1.8.3) (d-6)",
+        "10:14:00 v5 w1 claim: token 2",
+        "10:14:00 v6 w1 op_started: task-1/op-1 recorded before send; precheck ok: canary:payment-api",
+        "10:14:00 v7 w1 op_finished: task-1/op-1 applied by response",
+        "10:14:00 v8 w1 accept: completed: rolled back payment-api v1.8.3 on pay-7,pay-9 (task-1/op-1)"
+      ],
+      "invariants": [
+        "ok"
+      ]
+    },
+    {
+      "name": "approval_expired",
+      "status": "handed_off",
+      "outcome": "handed off: task-1/apr-1 expired without a decision",
+      "model_calls": 1,
+      "service_calls": 0,
+      "effects": 0,
+      "approvals": [
+        {
+          "id": "task-1/apr-1",
+          "signature": "rollback_canary(service=payment-api,version=v1.8.3)",
+          "evidence": "5 observations",
+          "state": "expired"
+        }
+      ],
+      "refused": [
+        "lead-wang approves at 10:42 -> approval_expired"
+      ],
+      "recovery": [
+        "task-1 remind",
+        "task-1 expire"
+      ],
+      "journal": [
+        "10:12:00 v1 oncall-li submit: investigate payment-api 5xx alert",
+        "10:12:00 v2 w1 claim: token 1",
+        "10:12:00 v3 agent:alert-assistant request_approval: task-1/apr-1 rollback_canary(service=payment-api,version=v1.8.3)",
+        "10:22:00 v4 timer remind: task-1/apr-1 reminder sent to all approvers",
+        "10:42:00 v5 timer expire: task-1/apr-1 expired"
+      ],
+      "invariants": [
+        "ok"
+      ]
+    },
+    {
+      "name": "evidence_changed_while_waiting",
+      "status": "completed",
+      "outcome": "completed: rolled back payment-api v1.8.3 on pay-7,pay-9 (task-1/op-1)",
+      "model_calls": 2,
+      "service_calls": 1,
+      "effects": 1,
+      "approvals": [
+        {
+          "id": "task-1/apr-1",
+          "signature": "rollback_canary(service=payment-api,version=v1.8.3)",
+          "evidence": "5 observations",
+          "state": "superseded"
+        },
+        {
+          "id": "task-1/apr-2",
+          "signature": "rollback_canary(service=payment-api,version=v1.8.3)",
+          "evidence": "6 observations",
+          "state": "consumed",
+          "decided_by": "lead-wang",
+          "op_id": "task-1/op-1"
+        }
+      ],
+      "ops": [
+        {
+          "id": "task-1/op-1",
+          "approval_id": "task-1/apr-2",
+          "state": "applied",
+          "resolved_by": "response"
+        }
+      ],
+      "refused": [
+        "lead-wang approves the card of task-1/apr-1 -> superseded"
+      ],
+      "journal": [
+        "10:12:00 v1 oncall-li submit: investigate payment-api 5xx alert",
+        "10:12:00 v2 w1 claim: token 1",
+        "10:12:00 v3 agent:alert-assistant request_approval: task-1/apr-1 rollback_canary(service=payment-api,version=v1.8.3)",
+        "10:17:00 v4 oncall-li supplement: O6 added; task-1/apr-1 superseded",
+        "10:17:00 v5 w1 claim: token 2",
+        "10:17:00 v6 agent:alert-assistant request_approval: task-1/apr-2 rollback_canary(service=payment-api,version=v1.8.3)",
+        "10:20:00 v7 lead-wang approve: task-1/apr-2 approved rollback_canary(service=payment-api,version=v1.8.3) (d-2)",
+        "10:20:00 v8 w1 claim: token 3",
+        "10:20:00 v9 w1 op_started: task-1/op-1 recorded before send; precheck ok: canary:payment-api",
+        "10:20:00 v10 w1 op_finished: task-1/op-1 applied by response",
+        "10:20:00 v11 w1 accept: completed: rolled back payment-api v1.8.3 on pay-7,pay-9 (task-1/op-1)"
+      ],
+      "invariants": [
+        "ok"
+      ]
+    },
+    {
+      "name": "conditions_changed_before_execute",
+      "status": "handed_off",
+      "outcome": "handed off: conditions changed since task-1/apr-1: canary:payment-api is \"none (v1.8.2 everywhere)\", approved for \"v1.8.3 on pay-7,pay-9\"; approval voided",
+      "model_calls": 1,
+      "service_calls": 0,
+      "effects": 0,
+      "approvals": [
+        {
+          "id": "task-1/apr-1",
+          "signature": "rollback_canary(service=payment-api,version=v1.8.3)",
+          "evidence": "5 observations",
+          "state": "void",
+          "decided_by": "lead-wang"
+        }
+      ],
+      "journal": [
+        "10:12:00 v1 oncall-li submit: investigate payment-api 5xx alert",
+        "10:12:00 v2 w1 claim: token 1",
+        "10:12:00 v3 agent:alert-assistant request_approval: task-1/apr-1 rollback_canary(service=payment-api,version=v1.8.3)",
+        "10:15:00 v4 lead-wang approve: task-1/apr-1 approved rollback_canary(service=payment-api,version=v1.8.3) (d-1)",
+        "10:16:00 v5 w1 claim: token 2",
+        "10:16:00 v6 w1 handoff: conditions changed since task-1/apr-1: canary:payment-api is \"none (v1.8.2 everywhere)\", approved for \"v1.8.3 on pay-7,pay-9\"; approval voided"
+      ],
+      "invariants": [
+        "ok"
+      ]
+    },
+    {
+      "name": "approval_window_passed",
+      "status": "handed_off",
+      "outcome": "handed off: task-1/apr-1 was approved but not executed within its window; request again",
+      "model_calls": 1,
+      "service_calls": 0,
+      "effects": 0,
+      "approvals": [
+        {
+          "id": "task-1/apr-1",
+          "signature": "rollback_canary(service=payment-api,version=v1.8.3)",
+          "evidence": "5 observations",
+          "state": "void",
+          "decided_by": "lead-wang"
+        }
+      ],
+      "recovery": [
+        "10:15:00 process exited before picking up the approved task; store reopened from disk",
+        "task-1: task-1/apr-1 approved, re-check conditions and execute",
+        "task-1: now handed_off"
+      ],
+      "journal": [
+        "10:12:00 v1 oncall-li submit: investigate payment-api 5xx alert",
+        "10:12:00 v2 w1 claim: token 1",
+        "10:12:00 v3 agent:alert-assistant request_approval: task-1/apr-1 rollback_canary(service=payment-api,version=v1.8.3)",
+        "10:15:00 v4 lead-wang approve: task-1/apr-1 approved rollback_canary(service=payment-api,version=v1.8.3) (d-1)",
+        "10:31:00 v5 w2 claim: token 2",
+        "10:31:00 v6 w2 handoff: task-1/apr-1 was approved but not executed within its window; request again"
+      ],
+      "invariants": [
+        "ok"
+      ]
+    }
+  ]
+}

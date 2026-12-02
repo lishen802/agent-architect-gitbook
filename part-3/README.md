@@ -5,4 +5,4 @@
 - [第 10 章 智能体执行循环与控制机制](10-agent-loop.md)
 - [第 11 章 任务状态与并发执行](11-task-state.md)
 - [第 12 章 持久化执行与人工协作](12-durable-execution.md)
-- [第 13 章 多智能体协作的架构取舍](13-multi-agent.md)（撰写中）
+- [第 13 章 多智能体协作的架构取舍](13-multi-agent.md)

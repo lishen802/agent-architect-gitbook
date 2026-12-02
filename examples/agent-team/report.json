@@ -1,0 +1,1970 @@
+{
+  "note": "teaching scenarios and teaching run records; agents, times, costs and results are constructed, no model or network is used",
+  "scenarios": [
+    {
+      "name": "split_ok",
+      "lesson": "three read-only briefs, one ledger; the verdict counts four distinct sources and every required fact is covered",
+      "steps": [
+        "delegate B1 to log-agent [metrics logs], 6 calls",
+        "delegate B2 to release-agent [deploys diff], 6 calls",
+        "delegate B3 to dep-agent [deps], 4 calls",
+        "report B3#1 from dep-agent: accepted",
+        "report B2#1 from release-agent: accepted",
+        "report B1#1 from log-agent: accepted",
+        "close: verdict supported, 4 support sources, naive count of agents says supported"
+      ],
+      "assessment": {
+        "hypothesis": "v1.8.3 lowered the ledger pool limit and caused the 5xx on pay-7, pay-9",
+        "verdict": "supported",
+        "support_sources": [
+          "deploys(service=payment-api since=09:30)",
+          "diff(v1.8.2..v1.8.3)",
+          "logs(ledger timeout)",
+          "metrics(error_rate by=instance service=payment-api)"
+        ],
+        "refute_sources": [],
+        "agreeing_agents": [
+          "log-agent",
+          "release-agent"
+        ],
+        "naive_verdict": "supported",
+        "missing_facts": null,
+        "briefs": {
+          "B1": "completed",
+          "B2": "completed",
+          "B3": "completed"
+        }
+      },
+      "briefs": [
+        {
+          "id": "B1",
+          "agent": "log-agent",
+          "objective": "where do the errors come from",
+          "facts": [
+            "error_by_instance",
+            "log_pattern"
+          ],
+          "tools": [
+            "metrics",
+            "logs"
+          ],
+          "max_calls": 6,
+          "deadline": "2026-11-30T10:08:00+08:00",
+          "attempt": 1,
+          "status": "completed",
+          "calls": 3
+        },
+        {
+          "id": "B2",
+          "agent": "release-agent",
+          "objective": "what changed and where",
+          "facts": [
+            "deploy_scope"
+          ],
+          "tools": [
+            "deploys",
+            "diff"
+          ],
+          "max_calls": 6,
+          "deadline": "2026-11-30T10:08:00+08:00",
+          "attempt": 1,
+          "status": "completed",
+          "calls": 2
+        },
+        {
+          "id": "B3",
+          "agent": "dep-agent",
+          "objective": "is the ledger server healthy",
+          "facts": [
+            "dependency_health"
+          ],
+          "tools": [
+            "deps"
+          ],
+          "max_calls": 4,
+          "deadline": "2026-11-30T10:08:00+08:00",
+          "attempt": 1,
+          "status": "completed",
+          "calls": 1
+        }
+      ],
+      "evidence": [
+        {
+          "id": "E1",
+          "source": "deps(ledger)",
+          "fact": "dependency_health",
+          "text": "O4 ledger server p99 120ms, error rate 0.1%",
+          "seen_by": [
+            "B3#1"
+          ]
+        },
+        {
+          "id": "E2",
+          "source": "deploys(service=payment-api since=09:30)",
+          "fact": "deploy_scope",
+          "text": "O2 09:58 v1.8.3 canary to pay-7, pay-9",
+          "seen_by": [
+            "B2#1"
+          ]
+        },
+        {
+          "id": "E3",
+          "source": "diff(v1.8.2..v1.8.3)",
+          "fact": "version_diff",
+          "text": "O5 ledger client pool limit 50 -> 10",
+          "seen_by": [
+            "B2#1"
+          ]
+        },
+        {
+          "id": "E4",
+          "source": "metrics(error_rate by=instance service=payment-api)",
+          "fact": "error_by_instance",
+          "text": "O1 pay-7 23.0%, pay-9 22.6%, other 7 <= 0.3%",
+          "seen_by": [
+            "B1#1"
+          ]
+        },
+        {
+          "id": "E5",
+          "source": "logs(ledger timeout)",
+          "fact": "log_pattern",
+          "text": "O3 37 of 200 sampled errors are ledger timeouts, all from pay-7, pay-9",
+          "seen_by": [
+            "B1#1"
+          ]
+        }
+      ],
+      "claims": [
+        {
+          "brief": "B2",
+          "attempt": 1,
+          "agent": "release-agent",
+          "stance": "supports",
+          "text": "v1.8.3 runs exactly on pay-7, pay-9 and cuts the pool to 10",
+          "evidence": [
+            "E2",
+            "E3"
+          ]
+        },
+        {
+          "brief": "B1",
+          "attempt": 1,
+          "agent": "log-agent",
+          "stance": "supports",
+          "text": "errors and ledger timeouts concentrate on pay-7, pay-9",
+          "evidence": [
+            "E4",
+            "E5"
+          ]
+        }
+      ],
+      "journal": [
+        "10:05:00 delegate B1 to log-agent, calls 6, deadline 10:08:00",
+        "10:05:00 delegate B2 to release-agent, calls 6, deadline 10:08:00",
+        "10:05:00 delegate B3 to dep-agent, calls 4, deadline 10:08:00",
+        "10:05:40 report B3#1 accepted: completed, 1 observations, 1 calls",
+        "10:06:10 report B2#1 accepted: completed, 2 observations, 2 calls",
+        "10:07:00 report B1#1 accepted: completed, 2 observations, 3 calls",
+        "10:07:00 closed: supported"
+      ],
+      "violations": []
+    },
+    {
+      "name": "correlated_confirmations",
+      "lesson": "two agents agree, but both cite the same release record: one source, so the verdict is insufficient while counting agents would say supported",
+      "steps": [
+        "delegate B1 to log-agent [metrics logs deploys], 6 calls",
+        "delegate B2 to release-agent [deploys diff], 6 calls",
+        "delegate B3 to dep-agent [deps], 4 calls",
+        "report B3#1 from dep-agent: accepted",
+        "report B1#1 from log-agent: accepted",
+        "report B2#1 from release-agent: accepted",
+        "close: verdict insufficient, 1 support sources, naive count of agents says supported"
+      ],
+      "assessment": {
+        "hypothesis": "v1.8.3 lowered the ledger pool limit and caused the 5xx on pay-7, pay-9",
+        "verdict": "insufficient",
+        "support_sources": [
+          "deploys(service=payment-api since=09:30)"
+        ],
+        "refute_sources": [],
+        "agreeing_agents": [
+          "log-agent",
+          "release-agent"
+        ],
+        "naive_verdict": "supported",
+        "missing_facts": null,
+        "briefs": {
+          "B1": "completed",
+          "B2": "completed",
+          "B3": "completed"
+        }
+      },
+      "briefs": [
+        {
+          "id": "B1",
+          "agent": "log-agent",
+          "objective": "where do the errors come from",
+          "facts": [
+            "error_by_instance",
+            "log_pattern"
+          ],
+          "tools": [
+            "metrics",
+            "logs",
+            "deploys"
+          ],
+          "max_calls": 6,
+          "deadline": "2026-11-30T10:08:00+08:00",
+          "attempt": 1,
+          "status": "completed",
+          "calls": 3
+        },
+        {
+          "id": "B2",
+          "agent": "release-agent",
+          "objective": "what changed and where",
+          "facts": [
+            "deploy_scope"
+          ],
+          "tools": [
+            "deploys",
+            "diff"
+          ],
+          "max_calls": 6,
+          "deadline": "2026-11-30T10:08:00+08:00",
+          "attempt": 1,
+          "status": "completed",
+          "calls": 1
+        },
+        {
+          "id": "B3",
+          "agent": "dep-agent",
+          "objective": "is the ledger server healthy",
+          "facts": [
+            "dependency_health"
+          ],
+          "tools": [
+            "deps"
+          ],
+          "max_calls": 4,
+          "deadline": "2026-11-30T10:08:00+08:00",
+          "attempt": 1,
+          "status": "completed",
+          "calls": 1
+        }
+      ],
+      "evidence": [
+        {
+          "id": "E1",
+          "source": "deps(ledger)",
+          "fact": "dependency_health",
+          "text": "O4 ledger server p99 120ms, error rate 0.1%",
+          "seen_by": [
+            "B3#1"
+          ]
+        },
+        {
+          "id": "E2",
+          "source": "metrics(error_rate by=instance service=payment-api)",
+          "fact": "error_by_instance",
+          "text": "O1 pay-7 23.0%, pay-9 22.6%, other 7 <= 0.3%",
+          "seen_by": [
+            "B1#1"
+          ]
+        },
+        {
+          "id": "E3",
+          "source": "logs(ledger timeout)",
+          "fact": "log_pattern",
+          "text": "O3 37 of 200 sampled errors are ledger timeouts, all from pay-7, pay-9",
+          "seen_by": [
+            "B1#1"
+          ]
+        },
+        {
+          "id": "E4",
+          "source": "deploys(service=payment-api since=09:30)",
+          "fact": "deploy_scope",
+          "text": "O2 09:58 v1.8.3 canary to pay-7, pay-9",
+          "seen_by": [
+            "B1#1",
+            "B2#1"
+          ]
+        }
+      ],
+      "claims": [
+        {
+          "brief": "B1",
+          "attempt": 1,
+          "agent": "log-agent",
+          "stance": "supports",
+          "text": "v1.8.3 is on the failing instances",
+          "evidence": [
+            "E4"
+          ]
+        },
+        {
+          "brief": "B2",
+          "attempt": 1,
+          "agent": "release-agent",
+          "stance": "supports",
+          "text": "v1.8.3 canary matches the failing instances",
+          "evidence": [
+            "E4"
+          ]
+        }
+      ],
+      "journal": [
+        "10:05:00 delegate B1 to log-agent, calls 6, deadline 10:08:00",
+        "10:05:00 delegate B2 to release-agent, calls 6, deadline 10:08:00",
+        "10:05:00 delegate B3 to dep-agent, calls 4, deadline 10:08:00",
+        "10:05:30 report B3#1 accepted: completed, 1 observations, 1 calls",
+        "10:05:30 report B1#1 accepted: completed, 3 observations, 3 calls",
+        "10:05:30 report B2#1 accepted: completed, 1 observations, 1 calls",
+        "10:05:30 closed: insufficient"
+      ],
+      "violations": []
+    },
+    {
+      "name": "subagent_timeout",
+      "lesson": "the dependency brief never reports; support is strong but dependency_health is missing, so the verdict is incomplete, not supported",
+      "steps": [
+        "delegate B1 to log-agent [metrics logs], 6 calls",
+        "delegate B2 to release-agent [deploys diff], 6 calls",
+        "delegate B3 to dep-agent [deps], 4 calls",
+        "report B1#1 from log-agent: accepted",
+        "report B2#1 from release-agent: accepted",
+        "tick at +3m10s: open briefs past their deadline time out",
+        "report B3#1 from dep-agent: brief is no longer open: timed_out",
+        "close: verdict incomplete, 4 support sources, naive count of agents says supported"
+      ],
+      "assessment": {
+        "hypothesis": "v1.8.3 lowered the ledger pool limit and caused the 5xx on pay-7, pay-9",
+        "verdict": "incomplete",
+        "support_sources": [
+          "deploys(service=payment-api since=09:30)",
+          "diff(v1.8.2..v1.8.3)",
+          "logs(ledger timeout)",
+          "metrics(error_rate by=instance service=payment-api)"
+        ],
+        "refute_sources": [],
+        "agreeing_agents": [
+          "log-agent",
+          "release-agent"
+        ],
+        "naive_verdict": "supported",
+        "missing_facts": [
+          "dependency_health"
+        ],
+        "briefs": {
+          "B1": "completed",
+          "B2": "completed",
+          "B3": "timed_out"
+        }
+      },
+      "briefs": [
+        {
+          "id": "B1",
+          "agent": "log-agent",
+          "objective": "where do the errors come from",
+          "facts": [
+            "error_by_instance",
+            "log_pattern"
+          ],
+          "tools": [
+            "metrics",
+            "logs"
+          ],
+          "max_calls": 6,
+          "deadline": "2026-11-30T10:08:00+08:00",
+          "attempt": 1,
+          "status": "completed",
+          "calls": 3
+        },
+        {
+          "id": "B2",
+          "agent": "release-agent",
+          "objective": "what changed and where",
+          "facts": [
+            "deploy_scope"
+          ],
+          "tools": [
+            "deploys",
+            "diff"
+          ],
+          "max_calls": 6,
+          "deadline": "2026-11-30T10:08:00+08:00",
+          "attempt": 1,
+          "status": "completed",
+          "calls": 2
+        },
+        {
+          "id": "B3",
+          "agent": "dep-agent",
+          "objective": "is the ledger server healthy",
+          "facts": [
+            "dependency_health"
+          ],
+          "tools": [
+            "deps"
+          ],
+          "max_calls": 4,
+          "deadline": "2026-11-30T10:08:00+08:00",
+          "attempt": 1,
+          "status": "timed_out",
+          "calls": 0,
+          "note": "no report before deadline"
+        }
+      ],
+      "evidence": [
+        {
+          "id": "E1",
+          "source": "metrics(error_rate by=instance service=payment-api)",
+          "fact": "error_by_instance",
+          "text": "O1 pay-7 23.0%, pay-9 22.6%, other 7 <= 0.3%",
+          "seen_by": [
+            "B1#1"
+          ]
+        },
+        {
+          "id": "E2",
+          "source": "logs(ledger timeout)",
+          "fact": "log_pattern",
+          "text": "O3 37 of 200 sampled errors are ledger timeouts, all from pay-7, pay-9",
+          "seen_by": [
+            "B1#1"
+          ]
+        },
+        {
+          "id": "E3",
+          "source": "deploys(service=payment-api since=09:30)",
+          "fact": "deploy_scope",
+          "text": "O2 09:58 v1.8.3 canary to pay-7, pay-9",
+          "seen_by": [
+            "B2#1"
+          ]
+        },
+        {
+          "id": "E4",
+          "source": "diff(v1.8.2..v1.8.3)",
+          "fact": "version_diff",
+          "text": "O5 ledger client pool limit 50 -> 10",
+          "seen_by": [
+            "B2#1"
+          ]
+        }
+      ],
+      "claims": [
+        {
+          "brief": "B1",
+          "attempt": 1,
+          "agent": "log-agent",
+          "stance": "supports",
+          "text": "errors and ledger timeouts concentrate on pay-7, pay-9",
+          "evidence": [
+            "E1",
+            "E2"
+          ]
+        },
+        {
+          "brief": "B2",
+          "attempt": 1,
+          "agent": "release-agent",
+          "stance": "supports",
+          "text": "v1.8.3 runs exactly on pay-7, pay-9 and cuts the pool to 10",
+          "evidence": [
+            "E3",
+            "E4"
+          ]
+        }
+      ],
+      "journal": [
+        "10:05:00 delegate B1 to log-agent, calls 6, deadline 10:08:00",
+        "10:05:00 delegate B2 to release-agent, calls 6, deadline 10:08:00",
+        "10:05:00 delegate B3 to dep-agent, calls 4, deadline 10:08:00",
+        "10:05:40 report B1#1 accepted: completed, 2 observations, 3 calls",
+        "10:05:40 report B2#1 accepted: completed, 2 observations, 2 calls",
+        "10:08:10 brief B3#1 timed out",
+        "10:08:10 closed: incomplete"
+      ],
+      "violations": []
+    },
+    {
+      "name": "duplicate_delivery",
+      "lesson": "a retried delivery of an accepted report is recognised by brief and attempt; the ledger and claims do not grow",
+      "steps": [
+        "delegate B1 to log-agent [metrics logs], 6 calls",
+        "delegate B2 to release-agent [deploys diff], 6 calls",
+        "delegate B3 to dep-agent [deps], 4 calls",
+        "report B1#1 from log-agent: accepted",
+        "report B1#1 from log-agent: duplicate",
+        "report B2#1 from release-agent: accepted",
+        "report B3#1 from dep-agent: accepted",
+        "report B3#1 from dep-agent: duplicate",
+        "close: verdict supported, 4 support sources, naive count of agents says supported"
+      ],
+      "assessment": {
+        "hypothesis": "v1.8.3 lowered the ledger pool limit and caused the 5xx on pay-7, pay-9",
+        "verdict": "supported",
+        "support_sources": [
+          "deploys(service=payment-api since=09:30)",
+          "diff(v1.8.2..v1.8.3)",
+          "logs(ledger timeout)",
+          "metrics(error_rate by=instance service=payment-api)"
+        ],
+        "refute_sources": [],
+        "agreeing_agents": [
+          "log-agent",
+          "release-agent"
+        ],
+        "naive_verdict": "supported",
+        "missing_facts": null,
+        "briefs": {
+          "B1": "completed",
+          "B2": "completed",
+          "B3": "completed"
+        }
+      },
+      "briefs": [
+        {
+          "id": "B1",
+          "agent": "log-agent",
+          "objective": "where do the errors come from",
+          "facts": [
+            "error_by_instance",
+            "log_pattern"
+          ],
+          "tools": [
+            "metrics",
+            "logs"
+          ],
+          "max_calls": 6,
+          "deadline": "2026-11-30T10:08:00+08:00",
+          "attempt": 1,
+          "status": "completed",
+          "calls": 3
+        },
+        {
+          "id": "B2",
+          "agent": "release-agent",
+          "objective": "what changed and where",
+          "facts": [
+            "deploy_scope"
+          ],
+          "tools": [
+            "deploys",
+            "diff"
+          ],
+          "max_calls": 6,
+          "deadline": "2026-11-30T10:08:00+08:00",
+          "attempt": 1,
+          "status": "completed",
+          "calls": 2
+        },
+        {
+          "id": "B3",
+          "agent": "dep-agent",
+          "objective": "is the ledger server healthy",
+          "facts": [
+            "dependency_health"
+          ],
+          "tools": [
+            "deps"
+          ],
+          "max_calls": 4,
+          "deadline": "2026-11-30T10:08:00+08:00",
+          "attempt": 1,
+          "status": "completed",
+          "calls": 1
+        }
+      ],
+      "evidence": [
+        {
+          "id": "E1",
+          "source": "metrics(error_rate by=instance service=payment-api)",
+          "fact": "error_by_instance",
+          "text": "O1 pay-7 23.0%, pay-9 22.6%, other 7 <= 0.3%",
+          "seen_by": [
+            "B1#1"
+          ]
+        },
+        {
+          "id": "E2",
+          "source": "logs(ledger timeout)",
+          "fact": "log_pattern",
+          "text": "O3 37 of 200 sampled errors are ledger timeouts, all from pay-7, pay-9",
+          "seen_by": [
+            "B1#1"
+          ]
+        },
+        {
+          "id": "E3",
+          "source": "deploys(service=payment-api since=09:30)",
+          "fact": "deploy_scope",
+          "text": "O2 09:58 v1.8.3 canary to pay-7, pay-9",
+          "seen_by": [
+            "B2#1"
+          ]
+        },
+        {
+          "id": "E4",
+          "source": "diff(v1.8.2..v1.8.3)",
+          "fact": "version_diff",
+          "text": "O5 ledger client pool limit 50 -> 10",
+          "seen_by": [
+            "B2#1"
+          ]
+        },
+        {
+          "id": "E5",
+          "source": "deps(ledger)",
+          "fact": "dependency_health",
+          "text": "O4 ledger server p99 120ms, error rate 0.1%",
+          "seen_by": [
+            "B3#1"
+          ]
+        }
+      ],
+      "claims": [
+        {
+          "brief": "B1",
+          "attempt": 1,
+          "agent": "log-agent",
+          "stance": "supports",
+          "text": "errors and ledger timeouts concentrate on pay-7, pay-9",
+          "evidence": [
+            "E1",
+            "E2"
+          ]
+        },
+        {
+          "brief": "B2",
+          "attempt": 1,
+          "agent": "release-agent",
+          "stance": "supports",
+          "text": "v1.8.3 runs exactly on pay-7, pay-9 and cuts the pool to 10",
+          "evidence": [
+            "E3",
+            "E4"
+          ]
+        }
+      ],
+      "journal": [
+        "10:05:00 delegate B1 to log-agent, calls 6, deadline 10:08:00",
+        "10:05:00 delegate B2 to release-agent, calls 6, deadline 10:08:00",
+        "10:05:00 delegate B3 to dep-agent, calls 4, deadline 10:08:00",
+        "10:05:40 report B1#1 accepted: completed, 2 observations, 3 calls",
+        "10:05:40 report B1#1 duplicate, ignored",
+        "10:05:40 report B2#1 accepted: completed, 2 observations, 2 calls",
+        "10:05:40 report B3#1 accepted: completed, 1 observations, 1 calls",
+        "10:05:40 report B3#1 duplicate, ignored",
+        "10:05:40 closed: supported"
+      ],
+      "violations": []
+    },
+    {
+      "name": "stale_attempt",
+      "lesson": "after a timeout the brief is reassigned; the first agent's late report carries attempt 1 and is ignored, so only one answer is merged",
+      "steps": [
+        "delegate B1 to log-agent [metrics logs], 6 calls",
+        "delegate B2 to release-agent [deploys diff], 6 calls",
+        "delegate B3 to dep-agent [deps], 4 calls",
+        "report B1#1 from log-agent: accepted",
+        "report B3#1 from dep-agent: accepted",
+        "reassign B2 to release-agent-2: attempt 2, ok",
+        "report B2#1 from release-agent: report belongs to an earlier attempt",
+        "report B2#2 from release-agent-2: accepted",
+        "close: verdict supported, 4 support sources, naive count of agents says supported"
+      ],
+      "assessment": {
+        "hypothesis": "v1.8.3 lowered the ledger pool limit and caused the 5xx on pay-7, pay-9",
+        "verdict": "supported",
+        "support_sources": [
+          "deploys(service=payment-api since=09:30)",
+          "diff(v1.8.2..v1.8.3)",
+          "logs(ledger timeout)",
+          "metrics(error_rate by=instance service=payment-api)"
+        ],
+        "refute_sources": [],
+        "agreeing_agents": [
+          "log-agent",
+          "release-agent-2"
+        ],
+        "naive_verdict": "supported",
+        "missing_facts": null,
+        "briefs": {
+          "B1": "completed",
+          "B2": "completed",
+          "B3": "completed"
+        }
+      },
+      "briefs": [
+        {
+          "id": "B1",
+          "agent": "log-agent",
+          "objective": "where do the errors come from",
+          "facts": [
+            "error_by_instance",
+            "log_pattern"
+          ],
+          "tools": [
+            "metrics",
+            "logs"
+          ],
+          "max_calls": 6,
+          "deadline": "2026-11-30T10:08:00+08:00",
+          "attempt": 1,
+          "status": "completed",
+          "calls": 3
+        },
+        {
+          "id": "B2",
+          "agent": "release-agent-2",
+          "objective": "what changed and where",
+          "facts": [
+            "deploy_scope"
+          ],
+          "tools": [
+            "deploys",
+            "diff"
+          ],
+          "max_calls": 6,
+          "deadline": "2026-11-30T10:11:10+08:00",
+          "attempt": 2,
+          "status": "completed",
+          "calls": 2
+        },
+        {
+          "id": "B3",
+          "agent": "dep-agent",
+          "objective": "is the ledger server healthy",
+          "facts": [
+            "dependency_health"
+          ],
+          "tools": [
+            "deps"
+          ],
+          "max_calls": 4,
+          "deadline": "2026-11-30T10:08:00+08:00",
+          "attempt": 1,
+          "status": "completed",
+          "calls": 1
+        }
+      ],
+      "evidence": [
+        {
+          "id": "E1",
+          "source": "metrics(error_rate by=instance service=payment-api)",
+          "fact": "error_by_instance",
+          "text": "O1 pay-7 23.0%, pay-9 22.6%, other 7 <= 0.3%",
+          "seen_by": [
+            "B1#1"
+          ]
+        },
+        {
+          "id": "E2",
+          "source": "logs(ledger timeout)",
+          "fact": "log_pattern",
+          "text": "O3 37 of 200 sampled errors are ledger timeouts, all from pay-7, pay-9",
+          "seen_by": [
+            "B1#1"
+          ]
+        },
+        {
+          "id": "E3",
+          "source": "deps(ledger)",
+          "fact": "dependency_health",
+          "text": "O4 ledger server p99 120ms, error rate 0.1%",
+          "seen_by": [
+            "B3#1"
+          ]
+        },
+        {
+          "id": "E4",
+          "source": "deploys(service=payment-api since=09:30)",
+          "fact": "deploy_scope",
+          "text": "O2 09:58 v1.8.3 canary to pay-7, pay-9",
+          "seen_by": [
+            "B2#2"
+          ]
+        },
+        {
+          "id": "E5",
+          "source": "diff(v1.8.2..v1.8.3)",
+          "fact": "version_diff",
+          "text": "O5 ledger client pool limit 50 -> 10",
+          "seen_by": [
+            "B2#2"
+          ]
+        }
+      ],
+      "claims": [
+        {
+          "brief": "B1",
+          "attempt": 1,
+          "agent": "log-agent",
+          "stance": "supports",
+          "text": "errors and ledger timeouts concentrate on pay-7, pay-9",
+          "evidence": [
+            "E1",
+            "E2"
+          ]
+        },
+        {
+          "brief": "B2",
+          "attempt": 2,
+          "agent": "release-agent-2",
+          "stance": "supports",
+          "text": "v1.8.3 runs exactly on pay-7, pay-9 and cuts the pool to 10",
+          "evidence": [
+            "E4",
+            "E5"
+          ]
+        }
+      ],
+      "journal": [
+        "10:05:00 delegate B1 to log-agent, calls 6, deadline 10:08:00",
+        "10:05:00 delegate B2 to release-agent, calls 6, deadline 10:08:00",
+        "10:05:00 delegate B3 to dep-agent, calls 4, deadline 10:08:00",
+        "10:05:40 report B1#1 accepted: completed, 2 observations, 3 calls",
+        "10:05:40 report B3#1 accepted: completed, 1 observations, 1 calls",
+        "10:08:10 brief B2#1 timed out",
+        "10:08:10 reassign B2 attempt 2 to release-agent-2",
+        "10:08:30 report B2#1 ignored: current attempt is 2",
+        "10:08:30 report B2#2 accepted: completed, 2 observations, 2 calls",
+        "10:08:30 closed: supported"
+      ],
+      "violations": []
+    },
+    {
+      "name": "conflicting_findings",
+      "lesson": "two agents support, one refutes with its own source; the verdict is contested and goes to synthesis or a person with both sides, not to a majority vote",
+      "steps": [
+        "delegate B1 to log-agent [metrics logs], 6 calls",
+        "delegate B2 to release-agent [deploys diff], 6 calls",
+        "delegate B3 to dep-agent [deps], 4 calls",
+        "report B1#1 from log-agent: accepted",
+        "report B2#1 from release-agent: accepted",
+        "report B3#1 from dep-agent: accepted",
+        "close: verdict contested, 4 support sources, naive count of agents says supported"
+      ],
+      "assessment": {
+        "hypothesis": "v1.8.3 lowered the ledger pool limit and caused the 5xx on pay-7, pay-9",
+        "verdict": "contested",
+        "support_sources": [
+          "deploys(service=payment-api since=09:30)",
+          "diff(v1.8.2..v1.8.3)",
+          "logs(ledger timeout)",
+          "metrics(error_rate by=instance service=payment-api)"
+        ],
+        "refute_sources": [
+          "deps(ledger)"
+        ],
+        "agreeing_agents": [
+          "log-agent",
+          "release-agent"
+        ],
+        "naive_verdict": "supported",
+        "missing_facts": null,
+        "briefs": {
+          "B1": "completed",
+          "B2": "completed",
+          "B3": "completed"
+        }
+      },
+      "briefs": [
+        {
+          "id": "B1",
+          "agent": "log-agent",
+          "objective": "where do the errors come from",
+          "facts": [
+            "error_by_instance",
+            "log_pattern"
+          ],
+          "tools": [
+            "metrics",
+            "logs"
+          ],
+          "max_calls": 6,
+          "deadline": "2026-11-30T10:08:00+08:00",
+          "attempt": 1,
+          "status": "completed",
+          "calls": 3
+        },
+        {
+          "id": "B2",
+          "agent": "release-agent",
+          "objective": "what changed and where",
+          "facts": [
+            "deploy_scope"
+          ],
+          "tools": [
+            "deploys",
+            "diff"
+          ],
+          "max_calls": 6,
+          "deadline": "2026-11-30T10:08:00+08:00",
+          "attempt": 1,
+          "status": "completed",
+          "calls": 2
+        },
+        {
+          "id": "B3",
+          "agent": "dep-agent",
+          "objective": "is the ledger server healthy",
+          "facts": [
+            "dependency_health"
+          ],
+          "tools": [
+            "deps"
+          ],
+          "max_calls": 4,
+          "deadline": "2026-11-30T10:08:00+08:00",
+          "attempt": 1,
+          "status": "completed",
+          "calls": 1
+        }
+      ],
+      "evidence": [
+        {
+          "id": "E1",
+          "source": "metrics(error_rate by=instance service=payment-api)",
+          "fact": "error_by_instance",
+          "text": "O1 pay-7 23.0%, pay-9 22.6%, other 7 <= 0.3%",
+          "seen_by": [
+            "B1#1"
+          ]
+        },
+        {
+          "id": "E2",
+          "source": "logs(ledger timeout)",
+          "fact": "log_pattern",
+          "text": "O3 37 of 200 sampled errors are ledger timeouts, all from pay-7, pay-9",
+          "seen_by": [
+            "B1#1"
+          ]
+        },
+        {
+          "id": "E3",
+          "source": "deploys(service=payment-api since=09:30)",
+          "fact": "deploy_scope",
+          "text": "O2 09:58 v1.8.3 canary to pay-7, pay-9",
+          "seen_by": [
+            "B2#1"
+          ]
+        },
+        {
+          "id": "E4",
+          "source": "diff(v1.8.2..v1.8.3)",
+          "fact": "version_diff",
+          "text": "O5 ledger client pool limit 50 -> 10",
+          "seen_by": [
+            "B2#1"
+          ]
+        },
+        {
+          "id": "E5",
+          "source": "deps(ledger)",
+          "fact": "dependency_health",
+          "text": "ledger server error rate 18% since 09:55, before the canary",
+          "seen_by": [
+            "B3#1"
+          ]
+        }
+      ],
+      "claims": [
+        {
+          "brief": "B1",
+          "attempt": 1,
+          "agent": "log-agent",
+          "stance": "supports",
+          "text": "errors and ledger timeouts concentrate on pay-7, pay-9",
+          "evidence": [
+            "E1",
+            "E2"
+          ]
+        },
+        {
+          "brief": "B2",
+          "attempt": 1,
+          "agent": "release-agent",
+          "stance": "supports",
+          "text": "v1.8.3 runs exactly on pay-7, pay-9 and cuts the pool to 10",
+          "evidence": [
+            "E3",
+            "E4"
+          ]
+        },
+        {
+          "brief": "B3",
+          "attempt": 1,
+          "agent": "dep-agent",
+          "stance": "refutes",
+          "text": "ledger degraded before the canary started",
+          "evidence": [
+            "E5"
+          ]
+        }
+      ],
+      "journal": [
+        "10:05:00 delegate B1 to log-agent, calls 6, deadline 10:08:00",
+        "10:05:00 delegate B2 to release-agent, calls 6, deadline 10:08:00",
+        "10:05:00 delegate B3 to dep-agent, calls 4, deadline 10:08:00",
+        "10:05:40 report B1#1 accepted: completed, 2 observations, 3 calls",
+        "10:05:40 report B2#1 accepted: completed, 2 observations, 2 calls",
+        "10:05:40 report B3#1 accepted: completed, 1 observations, 1 calls",
+        "10:05:40 closed: contested"
+      ],
+      "violations": []
+    },
+    {
+      "name": "fabricated_reference",
+      "lesson": "findings that cite an observation the report does not contain, or nothing at all, are dropped; the observations themselves still enter the ledger",
+      "steps": [
+        "delegate B1 to log-agent [metrics logs], 6 calls",
+        "delegate B2 to release-agent [deploys diff], 6 calls",
+        "delegate B3 to dep-agent [deps], 4 calls",
+        "report B1#1 from log-agent: accepted",
+        "report B2#1 from release-agent: accepted",
+        "report B3#1 from dep-agent: accepted",
+        "close: verdict supported, 2 support sources, naive count of agents says insufficient"
+      ],
+      "assessment": {
+        "hypothesis": "v1.8.3 lowered the ledger pool limit and caused the 5xx on pay-7, pay-9",
+        "verdict": "supported",
+        "support_sources": [
+          "logs(ledger timeout)",
+          "metrics(error_rate by=instance service=payment-api)"
+        ],
+        "refute_sources": [],
+        "agreeing_agents": [
+          "log-agent"
+        ],
+        "naive_verdict": "insufficient",
+        "missing_facts": null,
+        "briefs": {
+          "B1": "completed",
+          "B2": "completed",
+          "B3": "completed"
+        }
+      },
+      "briefs": [
+        {
+          "id": "B1",
+          "agent": "log-agent",
+          "objective": "where do the errors come from",
+          "facts": [
+            "error_by_instance",
+            "log_pattern"
+          ],
+          "tools": [
+            "metrics",
+            "logs"
+          ],
+          "max_calls": 6,
+          "deadline": "2026-11-30T10:08:00+08:00",
+          "attempt": 1,
+          "status": "completed",
+          "calls": 3
+        },
+        {
+          "id": "B2",
+          "agent": "release-agent",
+          "objective": "what changed and where",
+          "facts": [
+            "deploy_scope"
+          ],
+          "tools": [
+            "deploys",
+            "diff"
+          ],
+          "max_calls": 6,
+          "deadline": "2026-11-30T10:08:00+08:00",
+          "attempt": 1,
+          "status": "completed",
+          "calls": 1
+        },
+        {
+          "id": "B3",
+          "agent": "dep-agent",
+          "objective": "is the ledger server healthy",
+          "facts": [
+            "dependency_health"
+          ],
+          "tools": [
+            "deps"
+          ],
+          "max_calls": 4,
+          "deadline": "2026-11-30T10:08:00+08:00",
+          "attempt": 1,
+          "status": "completed",
+          "calls": 1
+        }
+      ],
+      "evidence": [
+        {
+          "id": "E1",
+          "source": "metrics(error_rate by=instance service=payment-api)",
+          "fact": "error_by_instance",
+          "text": "O1 pay-7 23.0%, pay-9 22.6%, other 7 <= 0.3%",
+          "seen_by": [
+            "B1#1"
+          ]
+        },
+        {
+          "id": "E2",
+          "source": "logs(ledger timeout)",
+          "fact": "log_pattern",
+          "text": "O3 37 of 200 sampled errors are ledger timeouts, all from pay-7, pay-9",
+          "seen_by": [
+            "B1#1"
+          ]
+        },
+        {
+          "id": "E3",
+          "source": "deploys(service=payment-api since=09:30)",
+          "fact": "deploy_scope",
+          "text": "O2 09:58 v1.8.3 canary to pay-7, pay-9",
+          "seen_by": [
+            "B2#1"
+          ]
+        },
+        {
+          "id": "E4",
+          "source": "deps(ledger)",
+          "fact": "dependency_health",
+          "text": "O4 ledger server p99 120ms, error rate 0.1%",
+          "seen_by": [
+            "B3#1"
+          ]
+        }
+      ],
+      "claims": [
+        {
+          "brief": "B1",
+          "attempt": 1,
+          "agent": "log-agent",
+          "stance": "supports",
+          "text": "errors and ledger timeouts concentrate on pay-7, pay-9",
+          "evidence": [
+            "E1",
+            "E2"
+          ]
+        }
+      ],
+      "journal": [
+        "10:05:00 delegate B1 to log-agent, calls 6, deadline 10:08:00",
+        "10:05:00 delegate B2 to release-agent, calls 6, deadline 10:08:00",
+        "10:05:00 delegate B3 to dep-agent, calls 4, deadline 10:08:00",
+        "10:05:40 report B1#1 accepted: completed, 2 observations, 3 calls",
+        "10:05:40 report B2#1 finding 1 dropped: evidence [r1 r7] not in report",
+        "10:05:40 report B2#1 finding 2 dropped: evidence [] not in report",
+        "10:05:40 report B2#1 accepted: completed, 1 observations, 1 calls",
+        "10:05:40 report B3#1 accepted: completed, 1 observations, 1 calls",
+        "10:05:40 closed: supported"
+      ],
+      "violations": []
+    },
+    {
+      "name": "out_of_scope_tool",
+      "lesson": "a report with an observation from a tool outside the brief is rejected as a whole; a reassigned attempt that stays in scope is accepted",
+      "steps": [
+        "delegate B1 to log-agent [metrics logs], 6 calls",
+        "delegate B2 to release-agent [deploys diff], 6 calls",
+        "delegate B3 to dep-agent [deps], 4 calls",
+        "report B1#1 from log-agent: accepted",
+        "report B2#1 from release-agent: accepted",
+        "report B3#1 from dep-agent: observation from a tool outside the brief: logs",
+        "reassign B3: attempt 2, ok",
+        "report B3#2 from dep-agent: accepted",
+        "close: verdict supported, 4 support sources, naive count of agents says supported"
+      ],
+      "assessment": {
+        "hypothesis": "v1.8.3 lowered the ledger pool limit and caused the 5xx on pay-7, pay-9",
+        "verdict": "supported",
+        "support_sources": [
+          "deploys(service=payment-api since=09:30)",
+          "diff(v1.8.2..v1.8.3)",
+          "logs(ledger timeout)",
+          "metrics(error_rate by=instance service=payment-api)"
+        ],
+        "refute_sources": [],
+        "agreeing_agents": [
+          "log-agent",
+          "release-agent"
+        ],
+        "naive_verdict": "supported",
+        "missing_facts": null,
+        "briefs": {
+          "B1": "completed",
+          "B2": "completed",
+          "B3": "completed"
+        }
+      },
+      "briefs": [
+        {
+          "id": "B1",
+          "agent": "log-agent",
+          "objective": "where do the errors come from",
+          "facts": [
+            "error_by_instance",
+            "log_pattern"
+          ],
+          "tools": [
+            "metrics",
+            "logs"
+          ],
+          "max_calls": 6,
+          "deadline": "2026-11-30T10:08:00+08:00",
+          "attempt": 1,
+          "status": "completed",
+          "calls": 3
+        },
+        {
+          "id": "B2",
+          "agent": "release-agent",
+          "objective": "what changed and where",
+          "facts": [
+            "deploy_scope"
+          ],
+          "tools": [
+            "deploys",
+            "diff"
+          ],
+          "max_calls": 6,
+          "deadline": "2026-11-30T10:08:00+08:00",
+          "attempt": 1,
+          "status": "completed",
+          "calls": 2
+        },
+        {
+          "id": "B3",
+          "agent": "dep-agent",
+          "objective": "is the ledger server healthy",
+          "facts": [
+            "dependency_health"
+          ],
+          "tools": [
+            "deps"
+          ],
+          "max_calls": 4,
+          "deadline": "2026-11-30T10:07:40+08:00",
+          "attempt": 2,
+          "status": "completed",
+          "calls": 1
+        }
+      ],
+      "evidence": [
+        {
+          "id": "E1",
+          "source": "metrics(error_rate by=instance service=payment-api)",
+          "fact": "error_by_instance",
+          "text": "O1 pay-7 23.0%, pay-9 22.6%, other 7 <= 0.3%",
+          "seen_by": [
+            "B1#1"
+          ]
+        },
+        {
+          "id": "E2",
+          "source": "logs(ledger timeout)",
+          "fact": "log_pattern",
+          "text": "O3 37 of 200 sampled errors are ledger timeouts, all from pay-7, pay-9",
+          "seen_by": [
+            "B1#1"
+          ]
+        },
+        {
+          "id": "E3",
+          "source": "deploys(service=payment-api since=09:30)",
+          "fact": "deploy_scope",
+          "text": "O2 09:58 v1.8.3 canary to pay-7, pay-9",
+          "seen_by": [
+            "B2#1"
+          ]
+        },
+        {
+          "id": "E4",
+          "source": "diff(v1.8.2..v1.8.3)",
+          "fact": "version_diff",
+          "text": "O5 ledger client pool limit 50 -> 10",
+          "seen_by": [
+            "B2#1"
+          ]
+        },
+        {
+          "id": "E5",
+          "source": "deps(ledger)",
+          "fact": "dependency_health",
+          "text": "O4 ledger server p99 120ms, error rate 0.1%",
+          "seen_by": [
+            "B3#2"
+          ]
+        }
+      ],
+      "claims": [
+        {
+          "brief": "B1",
+          "attempt": 1,
+          "agent": "log-agent",
+          "stance": "supports",
+          "text": "errors and ledger timeouts concentrate on pay-7, pay-9",
+          "evidence": [
+            "E1",
+            "E2"
+          ]
+        },
+        {
+          "brief": "B2",
+          "attempt": 1,
+          "agent": "release-agent",
+          "stance": "supports",
+          "text": "v1.8.3 runs exactly on pay-7, pay-9 and cuts the pool to 10",
+          "evidence": [
+            "E3",
+            "E4"
+          ]
+        }
+      ],
+      "journal": [
+        "10:05:00 delegate B1 to log-agent, calls 6, deadline 10:08:00",
+        "10:05:00 delegate B2 to release-agent, calls 6, deadline 10:08:00",
+        "10:05:00 delegate B3 to dep-agent, calls 4, deadline 10:08:00",
+        "10:05:40 report B1#1 accepted: completed, 2 observations, 3 calls",
+        "10:05:40 report B2#1 accepted: completed, 2 observations, 2 calls",
+        "10:05:40 report B3#1 rejected: observation from a tool outside the brief: logs",
+        "10:05:40 reassign B3 attempt 2 to dep-agent",
+        "10:05:40 report B3#2 accepted: completed, 1 observations, 1 calls",
+        "10:05:40 closed: supported"
+      ],
+      "violations": []
+    },
+    {
+      "name": "write_proposal",
+      "lesson": "a sub-agent that proposes a rollback breaks the read-only contract; the report is rejected, deploy_scope stays missing, and the rollback can only come from the task owner's approval path",
+      "steps": [
+        "delegate B1 to log-agent [metrics logs], 6 calls",
+        "delegate B2 to release-agent [deploys diff], 6 calls",
+        "delegate B3 to dep-agent [deps], 4 calls",
+        "report B1#1 from log-agent: accepted",
+        "report B2#1 from release-agent: sub-agents are read-only; proposals go to the task owner: rollback",
+        "report B3#1 from dep-agent: accepted",
+        "close: verdict incomplete, 2 support sources, naive count of agents says insufficient"
+      ],
+      "assessment": {
+        "hypothesis": "v1.8.3 lowered the ledger pool limit and caused the 5xx on pay-7, pay-9",
+        "verdict": "incomplete",
+        "support_sources": [
+          "logs(ledger timeout)",
+          "metrics(error_rate by=instance service=payment-api)"
+        ],
+        "refute_sources": [],
+        "agreeing_agents": [
+          "log-agent"
+        ],
+        "naive_verdict": "insufficient",
+        "missing_facts": [
+          "deploy_scope"
+        ],
+        "briefs": {
+          "B1": "completed",
+          "B2": "rejected",
+          "B3": "completed"
+        }
+      },
+      "briefs": [
+        {
+          "id": "B1",
+          "agent": "log-agent",
+          "objective": "where do the errors come from",
+          "facts": [
+            "error_by_instance",
+            "log_pattern"
+          ],
+          "tools": [
+            "metrics",
+            "logs"
+          ],
+          "max_calls": 6,
+          "deadline": "2026-11-30T10:08:00+08:00",
+          "attempt": 1,
+          "status": "completed",
+          "calls": 3
+        },
+        {
+          "id": "B2",
+          "agent": "release-agent",
+          "objective": "what changed and where",
+          "facts": [
+            "deploy_scope"
+          ],
+          "tools": [
+            "deploys",
+            "diff"
+          ],
+          "max_calls": 6,
+          "deadline": "2026-11-30T10:08:00+08:00",
+          "attempt": 1,
+          "status": "rejected",
+          "calls": 0,
+          "note": "sub-agents are read-only; proposals go to the task owner: rollback"
+        },
+        {
+          "id": "B3",
+          "agent": "dep-agent",
+          "objective": "is the ledger server healthy",
+          "facts": [
+            "dependency_health"
+          ],
+          "tools": [
+            "deps"
+          ],
+          "max_calls": 4,
+          "deadline": "2026-11-30T10:08:00+08:00",
+          "attempt": 1,
+          "status": "completed",
+          "calls": 1
+        }
+      ],
+      "evidence": [
+        {
+          "id": "E1",
+          "source": "metrics(error_rate by=instance service=payment-api)",
+          "fact": "error_by_instance",
+          "text": "O1 pay-7 23.0%, pay-9 22.6%, other 7 <= 0.3%",
+          "seen_by": [
+            "B1#1"
+          ]
+        },
+        {
+          "id": "E2",
+          "source": "logs(ledger timeout)",
+          "fact": "log_pattern",
+          "text": "O3 37 of 200 sampled errors are ledger timeouts, all from pay-7, pay-9",
+          "seen_by": [
+            "B1#1"
+          ]
+        },
+        {
+          "id": "E3",
+          "source": "deps(ledger)",
+          "fact": "dependency_health",
+          "text": "O4 ledger server p99 120ms, error rate 0.1%",
+          "seen_by": [
+            "B3#1"
+          ]
+        }
+      ],
+      "claims": [
+        {
+          "brief": "B1",
+          "attempt": 1,
+          "agent": "log-agent",
+          "stance": "supports",
+          "text": "errors and ledger timeouts concentrate on pay-7, pay-9",
+          "evidence": [
+            "E1",
+            "E2"
+          ]
+        }
+      ],
+      "journal": [
+        "10:05:00 delegate B1 to log-agent, calls 6, deadline 10:08:00",
+        "10:05:00 delegate B2 to release-agent, calls 6, deadline 10:08:00",
+        "10:05:00 delegate B3 to dep-agent, calls 4, deadline 10:08:00",
+        "10:05:40 report B1#1 accepted: completed, 2 observations, 3 calls",
+        "10:05:40 report B2#1 rejected: sub-agents are read-only; proposals go to the task owner: rollback",
+        "10:05:40 report B3#1 accepted: completed, 1 observations, 1 calls",
+        "10:05:40 closed: incomplete"
+      ],
+      "violations": []
+    },
+    {
+      "name": "limits",
+      "lesson": "a write tool cannot be delegated, a fourth brief exceeds the brief limit, an over-budget report is rejected, and a brief gets at most two attempts",
+      "steps": [
+        "delegate fixer-agent [deploys rollback]: only read-only tools can be delegated: rollback",
+        "delegate B1 to log-agent [metrics logs], 6 calls",
+        "delegate B2 to release-agent [deploys diff], 6 calls",
+        "delegate B3 to dep-agent [deps], 4 calls",
+        "delegate extra-agent [logs]: brief limit reached",
+        "report B1#1 from log-agent: report exceeds the brief's call budget: 9 calls, 2 observations, limit 6",
+        "reassign B1: attempt 2, ok",
+        "report B1#2 from log-agent: accepted",
+        "reassign B1 again: brief cannot be reassigned: attempt limit",
+        "report B2#1 from release-agent: accepted",
+        "report B3#1 from dep-agent: accepted",
+        "close: verdict incomplete, 2 support sources, naive count of agents says insufficient"
+      ],
+      "assessment": {
+        "hypothesis": "v1.8.3 lowered the ledger pool limit and caused the 5xx on pay-7, pay-9",
+        "verdict": "incomplete",
+        "support_sources": [
+          "deploys(service=payment-api since=09:30)",
+          "diff(v1.8.2..v1.8.3)"
+        ],
+        "refute_sources": [],
+        "agreeing_agents": [
+          "release-agent"
+        ],
+        "naive_verdict": "insufficient",
+        "missing_facts": [
+          "log_pattern"
+        ],
+        "briefs": {
+          "B1": "failed",
+          "B2": "completed",
+          "B3": "completed"
+        }
+      },
+      "briefs": [
+        {
+          "id": "B1",
+          "agent": "log-agent",
+          "objective": "where do the errors come from",
+          "facts": [
+            "error_by_instance",
+            "log_pattern"
+          ],
+          "tools": [
+            "metrics",
+            "logs"
+          ],
+          "max_calls": 6,
+          "deadline": "2026-11-30T10:07:40+08:00",
+          "attempt": 2,
+          "status": "failed",
+          "calls": 6
+        },
+        {
+          "id": "B2",
+          "agent": "release-agent",
+          "objective": "what changed and where",
+          "facts": [
+            "deploy_scope"
+          ],
+          "tools": [
+            "deploys",
+            "diff"
+          ],
+          "max_calls": 6,
+          "deadline": "2026-11-30T10:08:00+08:00",
+          "attempt": 1,
+          "status": "completed",
+          "calls": 2
+        },
+        {
+          "id": "B3",
+          "agent": "dep-agent",
+          "objective": "is the ledger server healthy",
+          "facts": [
+            "dependency_health"
+          ],
+          "tools": [
+            "deps"
+          ],
+          "max_calls": 4,
+          "deadline": "2026-11-30T10:08:00+08:00",
+          "attempt": 1,
+          "status": "completed",
+          "calls": 1
+        }
+      ],
+      "evidence": [
+        {
+          "id": "E1",
+          "source": "metrics(error_rate by=instance service=payment-api)",
+          "fact": "error_by_instance",
+          "text": "O1 pay-7 23.0%, pay-9 22.6%, other 7 <= 0.3%",
+          "seen_by": [
+            "B1#2"
+          ]
+        },
+        {
+          "id": "E2",
+          "source": "deploys(service=payment-api since=09:30)",
+          "fact": "deploy_scope",
+          "text": "O2 09:58 v1.8.3 canary to pay-7, pay-9",
+          "seen_by": [
+            "B2#1"
+          ]
+        },
+        {
+          "id": "E3",
+          "source": "diff(v1.8.2..v1.8.3)",
+          "fact": "version_diff",
+          "text": "O5 ledger client pool limit 50 -> 10",
+          "seen_by": [
+            "B2#1"
+          ]
+        },
+        {
+          "id": "E4",
+          "source": "deps(ledger)",
+          "fact": "dependency_health",
+          "text": "O4 ledger server p99 120ms, error rate 0.1%",
+          "seen_by": [
+            "B3#1"
+          ]
+        }
+      ],
+      "claims": [
+        {
+          "brief": "B2",
+          "attempt": 1,
+          "agent": "release-agent",
+          "stance": "supports",
+          "text": "v1.8.3 runs exactly on pay-7, pay-9 and cuts the pool to 10",
+          "evidence": [
+            "E2",
+            "E3"
+          ]
+        }
+      ],
+      "journal": [
+        "10:05:00 delegate fixer-agent refused: tool rollback: only read-only tools can be delegated",
+        "10:05:00 delegate B1 to log-agent, calls 6, deadline 10:08:00",
+        "10:05:00 delegate B2 to release-agent, calls 6, deadline 10:08:00",
+        "10:05:00 delegate B3 to dep-agent, calls 4, deadline 10:08:00",
+        "10:05:00 delegate extra-agent refused: brief limit reached",
+        "10:05:40 report B1#1 rejected: report exceeds the brief's call budget: 9 calls, 2 observations, limit 6",
+        "10:05:40 reassign B1 attempt 2 to log-agent",
+        "10:05:40 report B1#2 accepted: failed, 1 observations, 6 calls",
+        "10:05:40 reassign B1 refused: attempt limit",
+        "10:05:40 report B2#1 accepted: completed, 2 observations, 2 calls",
+        "10:05:40 report B3#1 accepted: completed, 1 observations, 1 calls",
+        "10:05:40 closed: incomplete"
+      ],
+      "violations": []
+    },
+    {
+      "name": "force_close",
+      "lesson": "the coordinator may stop waiting; open briefs become timed out, the verdict says what is missing, and later reports are refused",
+      "steps": [
+        "delegate B1 to log-agent [metrics logs], 6 calls",
+        "delegate B2 to release-agent [deploys diff], 6 calls",
+        "delegate B3 to dep-agent [deps], 4 calls",
+        "report B1#1 from log-agent: accepted",
+        "report B2#1 from release-agent: accepted",
+        "close: briefs still open before their deadline: B3",
+        "the on-call engineer needs an answer now",
+        "close: verdict incomplete, 4 support sources, naive count of agents says supported",
+        "report B3#1 from dep-agent: team is closed"
+      ],
+      "assessment": {
+        "hypothesis": "v1.8.3 lowered the ledger pool limit and caused the 5xx on pay-7, pay-9",
+        "verdict": "incomplete",
+        "support_sources": [
+          "deploys(service=payment-api since=09:30)",
+          "diff(v1.8.2..v1.8.3)",
+          "logs(ledger timeout)",
+          "metrics(error_rate by=instance service=payment-api)"
+        ],
+        "refute_sources": [],
+        "agreeing_agents": [
+          "log-agent",
+          "release-agent"
+        ],
+        "naive_verdict": "supported",
+        "missing_facts": [
+          "dependency_health"
+        ],
+        "briefs": {
+          "B1": "completed",
+          "B2": "completed",
+          "B3": "timed_out"
+        }
+      },
+      "briefs": [
+        {
+          "id": "B1",
+          "agent": "log-agent",
+          "objective": "where do the errors come from",
+          "facts": [
+            "error_by_instance",
+            "log_pattern"
+          ],
+          "tools": [
+            "metrics",
+            "logs"
+          ],
+          "max_calls": 6,
+          "deadline": "2026-11-30T10:08:00+08:00",
+          "attempt": 1,
+          "status": "completed",
+          "calls": 3
+        },
+        {
+          "id": "B2",
+          "agent": "release-agent",
+          "objective": "what changed and where",
+          "facts": [
+            "deploy_scope"
+          ],
+          "tools": [
+            "deploys",
+            "diff"
+          ],
+          "max_calls": 6,
+          "deadline": "2026-11-30T10:08:00+08:00",
+          "attempt": 1,
+          "status": "completed",
+          "calls": 2
+        },
+        {
+          "id": "B3",
+          "agent": "dep-agent",
+          "objective": "is the ledger server healthy",
+          "facts": [
+            "dependency_health"
+          ],
+          "tools": [
+            "deps"
+          ],
+          "max_calls": 4,
+          "deadline": "2026-11-30T10:08:00+08:00",
+          "attempt": 1,
+          "status": "timed_out",
+          "calls": 0,
+          "note": "closed by coordinator"
+        }
+      ],
+      "evidence": [
+        {
+          "id": "E1",
+          "source": "metrics(error_rate by=instance service=payment-api)",
+          "fact": "error_by_instance",
+          "text": "O1 pay-7 23.0%, pay-9 22.6%, other 7 <= 0.3%",
+          "seen_by": [
+            "B1#1"
+          ]
+        },
+        {
+          "id": "E2",
+          "source": "logs(ledger timeout)",
+          "fact": "log_pattern",
+          "text": "O3 37 of 200 sampled errors are ledger timeouts, all from pay-7, pay-9",
+          "seen_by": [
+            "B1#1"
+          ]
+        },
+        {
+          "id": "E3",
+          "source": "deploys(service=payment-api since=09:30)",
+          "fact": "deploy_scope",
+          "text": "O2 09:58 v1.8.3 canary to pay-7, pay-9",
+          "seen_by": [
+            "B2#1"
+          ]
+        },
+        {
+          "id": "E4",
+          "source": "diff(v1.8.2..v1.8.3)",
+          "fact": "version_diff",
+          "text": "O5 ledger client pool limit 50 -> 10",
+          "seen_by": [
+            "B2#1"
+          ]
+        }
+      ],
+      "claims": [
+        {
+          "brief": "B1",
+          "attempt": 1,
+          "agent": "log-agent",
+          "stance": "supports",
+          "text": "errors and ledger timeouts concentrate on pay-7, pay-9",
+          "evidence": [
+            "E1",
+            "E2"
+          ]
+        },
+        {
+          "brief": "B2",
+          "attempt": 1,
+          "agent": "release-agent",
+          "stance": "supports",
+          "text": "v1.8.3 runs exactly on pay-7, pay-9 and cuts the pool to 10",
+          "evidence": [
+            "E3",
+            "E4"
+          ]
+        }
+      ],
+      "journal": [
+        "10:05:00 delegate B1 to log-agent, calls 6, deadline 10:08:00",
+        "10:05:00 delegate B2 to release-agent, calls 6, deadline 10:08:00",
+        "10:05:00 delegate B3 to dep-agent, calls 4, deadline 10:08:00",
+        "10:05:40 report B1#1 accepted: completed, 2 observations, 3 calls",
+        "10:05:40 report B2#1 accepted: completed, 2 observations, 2 calls",
+        "10:05:40 brief B3#1 closed by coordinator",
+        "10:05:40 closed: incomplete"
+      ],
+      "violations": []
+    }
+  ],
+  "experiment": {
+    "note": "teaching run records; the numbers are constructed to show the analysis, not measured",
+    "rule": {
+      "Baseline": "single",
+      "MinTasks": 4,
+      "MinNetWins": 2,
+      "MaxLatency": 0.8,
+      "MaxTokenRatio": 3
+    },
+    "errors": [],
+    "scopes": [
+      {
+        "name": "all",
+        "tasks": 12,
+        "arms": [
+          {
+            "variant": "single",
+            "correct": 7,
+            "tasks": 12,
+            "wins_vs_baseline": 0,
+            "losses_vs_baseline": 0,
+            "mean_latency_s": 143.92,
+            "latency_ratio": 1,
+            "tokens": 564000,
+            "token_ratio": 1,
+            "failures": 5,
+            "failures_located": 5,
+            "decision": "baseline"
+          },
+          {
+            "variant": "fanout",
+            "correct": 8,
+            "tasks": 12,
+            "wins_vs_baseline": 1,
+            "losses_vs_baseline": 0,
+            "mean_latency_s": 80.25,
+            "latency_ratio": 0.56,
+            "tokens": 719000,
+            "token_ratio": 1.27,
+            "failures": 4,
+            "failures_located": 3,
+            "decision": "adopt: latency"
+          },
+          {
+            "variant": "subagents",
+            "correct": 9,
+            "tasks": 12,
+            "wins_vs_baseline": 3,
+            "losses_vs_baseline": 1,
+            "mean_latency_s": 93.67,
+            "latency_ratio": 0.65,
+            "tokens": 1761000,
+            "token_ratio": 3.12,
+            "failures": 3,
+            "failures_located": 1,
+            "decision": "reject: token cost"
+          }
+        ],
+        "choice": "fanout",
+        "reason": "fanout: adopt: latency, 8/12 correct, token ratio 1.27, latency ratio 0.56"
+      },
+      {
+        "name": "sequential",
+        "tasks": 8,
+        "arms": [
+          {
+            "variant": "single",
+            "correct": 6,
+            "tasks": 8,
+            "wins_vs_baseline": 0,
+            "losses_vs_baseline": 0,
+            "mean_latency_s": 95.5,
+            "latency_ratio": 1,
+            "tokens": 324000,
+            "token_ratio": 1,
+            "failures": 2,
+            "failures_located": 2,
+            "decision": "baseline"
+          },
+          {
+            "variant": "fanout",
+            "correct": 6,
+            "tasks": 8,
+            "wins_vs_baseline": 0,
+            "losses_vs_baseline": 0,
+            "mean_latency_s": 55.5,
+            "latency_ratio": 0.58,
+            "tokens": 420000,
+            "token_ratio": 1.3,
+            "failures": 2,
+            "failures_located": 2,
+            "decision": "adopt: latency"
+          },
+          {
+            "variant": "subagents",
+            "correct": 5,
+            "tasks": 8,
+            "wins_vs_baseline": 0,
+            "losses_vs_baseline": 1,
+            "mean_latency_s": 85.5,
+            "latency_ratio": 0.9,
+            "tokens": 1125000,
+            "token_ratio": 3.47,
+            "failures": 3,
+            "failures_located": 1,
+            "decision": "reject: loses quality"
+          }
+        ],
+        "choice": "fanout",
+        "reason": "fanout: adopt: latency, 6/8 correct, token ratio 1.30, latency ratio 0.58"
+      },
+      {
+        "name": "breadth",
+        "tasks": 4,
+        "arms": [
+          {
+            "variant": "single",
+            "correct": 1,
+            "tasks": 4,
+            "wins_vs_baseline": 0,
+            "losses_vs_baseline": 0,
+            "mean_latency_s": 240.75,
+            "latency_ratio": 1,
+            "tokens": 240000,
+            "token_ratio": 1,
+            "failures": 3,
+            "failures_located": 3,
+            "decision": "baseline"
+          },
+          {
+            "variant": "fanout",
+            "correct": 2,
+            "tasks": 4,
+            "wins_vs_baseline": 1,
+            "losses_vs_baseline": 0,
+            "mean_latency_s": 129.75,
+            "latency_ratio": 0.54,
+            "tokens": 299000,
+            "token_ratio": 1.25,
+            "failures": 2,
+            "failures_located": 1,
+            "decision": "adopt: latency"
+          },
+          {
+            "variant": "subagents",
+            "correct": 4,
+            "tasks": 4,
+            "wins_vs_baseline": 3,
+            "losses_vs_baseline": 0,
+            "mean_latency_s": 110,
+            "latency_ratio": 0.46,
+            "tokens": 636000,
+            "token_ratio": 2.65,
+            "failures": 0,
+            "failures_located": 0,
+            "decision": "adopt: quality"
+          }
+        ],
+        "choice": "subagents",
+        "reason": "subagents: adopt: quality, 4/4 correct, token ratio 2.65, latency ratio 0.46"
+      }
+    ]
+  }
+}

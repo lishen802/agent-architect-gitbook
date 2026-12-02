@@ -233,6 +233,8 @@ func TestReportRejections(t *testing.T) {
 		err  error
 	}{
 		{"proposal", func(r *Report) { r.Proposals = []Action{{Tool: "rollback"}} }, ErrWriteProposal},
+		{"wrong agent", func(r *Report) { r.Agent = "imposter" }, ErrWrongAgent},
+		{"bad fact", func(r *Report) { r.Observations[0].Fact = "deploy_scope" }, ErrBadFact},
 		{"out of scope", func(r *Report) { r.Observations = append(r.Observations, ob("r3", obsDeps)); r.Calls = 3 }, ErrOutOfScope},
 		{"over budget", func(r *Report) { r.Calls = 7 }, ErrOverBudget},
 		{"more observations than calls", func(r *Report) { r.Calls = 1 }, ErrOverBudget},
@@ -331,6 +333,91 @@ func TestUnknownBrief(t *testing.T) {
 	}
 }
 
+func TestFutureAttemptRejected(t *testing.T) {
+	_, tm := team(DefaultPolicy())
+	three(t, tm)
+	if _, err := tm.Accept(logReport(2)); !errors.Is(err, ErrStaleAttempt) {
+		t.Fatalf("future attempt: %v", err)
+	}
+	s := tm.Snapshot()
+	if len(s.Evidence) != 0 {
+		t.Fatal("future attempt merged")
+	}
+	if s.Briefs[0].Status != Open {
+		t.Fatalf("stale future report should leave the brief open, got %s", s.Briefs[0].Status)
+	}
+	noViolations(t, tm)
+}
+
+func TestSameSourceKeepsFirstText(t *testing.T) {
+	_, tm := team(DefaultPolicy())
+	mustDelegate(t, tm, "log-agent", []string{"metrics"}, 4)
+	mustDelegate(t, tm, "also-metrics", []string{"metrics"}, 4)
+	mustDelegate(t, tm, "dep-agent", []string{"deps"}, 4)
+	first, second := obsErrors, obsErrors
+	first.Text = "FIRST pay-7 23.0%"
+	second.Text = "SECOND different wording"
+	if _, err := tm.Accept(Report{BriefID: "B1", Attempt: 1, Agent: "log-agent", Status: Completed, Calls: 1,
+		Observations: []Observation{ob("r1", first)},
+		Findings:     []Finding{{Stance: Supports, Text: "errors on pay-7", Evidence: []string{"r1"}}}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tm.Accept(Report{BriefID: "B2", Attempt: 1, Agent: "also-metrics", Status: Completed, Calls: 1,
+		Observations: []Observation{ob("r1", second)},
+		Findings:     []Finding{{Stance: Supports, Text: "same query, other wording", Evidence: []string{"r1"}}}}); err != nil {
+		t.Fatal(err)
+	}
+	s := tm.Snapshot()
+	if len(s.Evidence) != 1 {
+		t.Fatalf("want 1 evidence, got %d", len(s.Evidence))
+	}
+	e := s.Evidence[0]
+	if e.Text != first.Text || e.Fact != first.Fact {
+		t.Fatalf("kept %+v", e)
+	}
+	if strings.Join(e.SeenBy, ",") != "B1#1,B2#1" {
+		t.Fatalf("seen by %v", e.SeenBy)
+	}
+	logged := false
+	for _, j := range s.Journal {
+		if strings.Contains(j, "keeping first fact and text") {
+			logged = true
+		}
+	}
+	if !logged {
+		t.Fatalf("conflict not logged: %v", s.Journal)
+	}
+	noViolations(t, tm)
+}
+
+func TestSourceEscapesSeparators(t *testing.T) {
+	a := Observation{Tool: "logs", Query: "foo) bar(baz"}
+	b := Observation{Tool: "logs(foo) bar", Query: "baz"}
+	if a.Source() == b.Source() {
+		t.Fatalf("parenthesis collision: %s", a.Source())
+	}
+	c := Observation{Tool: "deploys", Query: "service=payment-api   since=09:30"}
+	d := Observation{Tool: "deploys", Query: "service=payment-api since=09:30"}
+	if c.Source() != d.Source() {
+		t.Fatalf("whitespace should still normalize: %s vs %s", c.Source(), d.Source())
+	}
+	e := Observation{Tool: "logs", Query: "a%29 b"}
+	f := Observation{Tool: "logs", Query: "a) b"}
+	if e.Source() == f.Source() {
+		t.Fatalf("percent collision: %s", e.Source())
+	}
+}
+
+func TestDefaultTeamCallLimit(t *testing.T) {
+	_, tm := team(DefaultPolicy())
+	mustDelegate(t, tm, "a", []string{"logs"}, 12)
+	mustDelegate(t, tm, "b", []string{"deploys"}, 12) // exactly the default 24
+	if _, err := tm.Delegate("c", "o", nil, []string{"deps"}, 1, time.Minute); !errors.Is(err, ErrTeamBudget) {
+		t.Fatalf("one extra call at default limit 24: %v", err)
+	}
+	noViolations(t, tm)
+}
+
 // ---- delegation limits -------------------------------------------------------
 
 func TestDelegateLimits(t *testing.T) {
@@ -403,7 +490,9 @@ func TestFailedReportCanBeReassigned(t *testing.T) {
 	if err != nil || b.Attempt != 2 {
 		t.Fatal(b, err)
 	}
-	if _, err := tm.Accept(logReport(2)); err != nil {
+	r2 := logReport(2)
+	r2.Agent = "log-agent-2"
+	if _, err := tm.Accept(r2); err != nil {
 		t.Fatal(err)
 	}
 	s := tm.Snapshot()
@@ -562,8 +651,10 @@ func TestCheckerCatchesBrokenStates(t *testing.T) {
 		"I3 calls":    func(s *Snapshot) { s.Briefs[0].Calls = 7 },
 		"I3 reserve":  func(s *Snapshot) { s.Reserved = 99 },
 		"I3 mismatch": func(s *Snapshot) { s.Reserved-- },
+		"I3 briefs":   func(s *Snapshot) { s.Briefs = append(s.Briefs, Brief{ID: "B4", Status: Open, Attempt: 1}) },
 		"I4":          func(s *Snapshot) { s.Closed.Verdict = "contested" },
 		"I4 open":     func(s *Snapshot) { s.Briefs[2].Status = Open },
+		"I4 counts":   func(s *Snapshot) { s.Closed.SupportSources = s.Closed.SupportSources[:1] },
 		"I5":          func(s *Snapshot) { s.Accepted = s.Accepted[:2] },
 	}
 	if v := Check(base()); len(v) > 0 {

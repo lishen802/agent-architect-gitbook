@@ -47,6 +47,8 @@ var (
 	ErrOutOfScope    = errors.New("observation from a tool outside the brief")
 	ErrOverBudget    = errors.New("report exceeds the brief's call budget")
 	ErrMalformed     = errors.New("malformed report")
+	ErrBadFact       = errors.New("observation fact is not allowed for the tool")
+	ErrWrongAgent    = errors.New("report agent does not match the brief")
 	ErrNotRetryable  = errors.New("brief cannot be reassigned")
 	ErrStillOpen     = errors.New("briefs still open before their deadline")
 )
@@ -214,6 +216,9 @@ func (t *Team) Accept(r Report) (string, error) {
 		t.logf("report %s#%d late, brief timed out", b.ID, b.Attempt)
 		return "", ErrLate
 	}
+	if r.Agent != b.Agent {
+		return "", t.reject(b, fmt.Errorf("%w: %s", ErrWrongAgent, r.Agent))
+	}
 	switch r.Status {
 	case Completed, Partial, Failed:
 	default:
@@ -226,6 +231,9 @@ func (t *Team) Accept(r Report) (string, error) {
 	for _, o := range r.Observations {
 		if !b.allows(o.Tool) {
 			return "", t.reject(b, fmt.Errorf("%w: %s", ErrOutOfScope, o.Tool))
+		}
+		if tool, ok := Catalog[o.Tool]; !ok || !tool.allowsFact(o.Fact) {
+			return "", t.reject(b, fmt.Errorf("%w: %s reports %s", ErrBadFact, o.Tool, o.Fact))
 		}
 		if o.Ref == "" || refs[o.Ref].Ref != "" {
 			return "", t.reject(b, fmt.Errorf("%w: duplicate or empty ref %q", ErrMalformed, o.Ref))
@@ -245,6 +253,8 @@ func (t *Team) Accept(r Report) (string, error) {
 			e = &Evidence{ID: fmt.Sprintf("E%d", len(t.evidence)+1), Source: src, Fact: o.Fact, Text: o.Text}
 			t.evidence = append(t.evidence, e)
 			t.bySource[src] = e
+		} else if e.Fact != o.Fact || e.Text != o.Text {
+			t.logf("source %s: keeping first fact and text, later from %s ignored", src, k)
 		}
 		if !contains(e.SeenBy, k) {
 			e.SeenBy = append(e.SeenBy, k)

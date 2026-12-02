@@ -12,16 +12,26 @@ import (
 type Tool struct {
 	Name     string
 	ReadOnly bool
+	Facts    []string // fact labels this tool may report; write tools have none
 }
 
 // Catalog is the teaching tool catalog of the alert assistant.
 var Catalog = map[string]Tool{
-	"metrics":  {Name: "metrics", ReadOnly: true},
-	"logs":     {Name: "logs", ReadOnly: true},
-	"deploys":  {Name: "deploys", ReadOnly: true},
-	"diff":     {Name: "diff", ReadOnly: true},
-	"deps":     {Name: "deps", ReadOnly: true},
+	"metrics":  {Name: "metrics", ReadOnly: true, Facts: []string{"error_by_instance"}},
+	"logs":     {Name: "logs", ReadOnly: true, Facts: []string{"log_pattern"}},
+	"deploys":  {Name: "deploys", ReadOnly: true, Facts: []string{"deploy_scope"}},
+	"diff":     {Name: "diff", ReadOnly: true, Facts: []string{"version_diff"}},
+	"deps":     {Name: "deps", ReadOnly: true, Facts: []string{"dependency_health"}},
 	"rollback": {Name: "rollback", ReadOnly: false},
+}
+
+func (t Tool) allowsFact(fact string) bool {
+	for _, f := range t.Facts {
+		if f == fact {
+			return true
+		}
+	}
+	return false
 }
 
 // RequiredFacts are the facts chapter 10 requires before a conclusion.
@@ -81,10 +91,18 @@ type Observation struct {
 	Text  string `json:"text"`
 }
 
+// sourceEscaper makes tool("(" + query + ")") injective: a parenthesis
+// or percent sign in the tool or query cannot be read as the wrapper
+// or as another escape sequence. Escaping the query is what makes
+// two different (tool, query) pairs distinct; the tool is escaped
+// the same way so the encoding is uniform.
+var sourceEscaper = strings.NewReplacer("%", "%25", "(", "%28", ")", "%29")
+
 // Source is the identity of the underlying fact: the same tool with the
 // same normalized query is one source, however many agents ran it.
 func (o Observation) Source() string {
-	return o.Tool + "(" + strings.Join(strings.Fields(o.Query), " ") + ")"
+	q := strings.Join(strings.Fields(o.Query), " ")
+	return sourceEscaper.Replace(o.Tool) + "(" + sourceEscaper.Replace(q) + ")"
 }
 
 // Stance of a finding toward the hypothesis.

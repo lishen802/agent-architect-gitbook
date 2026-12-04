@@ -1,0 +1,683 @@
+{
+  "note": "teaching data and constructed model intents; no model, database or network is used",
+  "now": "2026-12-04 10:00 CST",
+  "snapshot": "snap-20261204-0200",
+  "scenarios": [
+    {
+      "name": "ambiguous_performance",
+      "question": "上个月表现最差的区域是哪个？",
+      "who": "销售运营（全部区域）",
+      "intent": {
+        "term": "表现",
+        "metric": "net_revenue",
+        "dims": [
+          "region"
+        ],
+        "time": "last_month",
+        "order": "asc",
+        "limit": 1
+      },
+      "answer": {
+        "outcome": "clarify",
+        "question": "“表现”对应多个指标，请选择",
+        "options": [
+          "net_revenue（净收入：未取消订单的金额减去退款金额；按下单时间（北京时间）归属日期）",
+          "order_count（订单数：未取消订单的笔数）",
+          "refund_rate（退款率：有退款的未取消订单数除以未取消订单数；分组内分别累计后相除）"
+        ]
+      },
+      "expect": {
+        "outcome": "clarify",
+        "options": 3
+      },
+      "judge_failures": []
+    },
+    {
+      "name": "rank_after_choice",
+      "question": "（用户选择净收入）上个月各区域净收入从低到高",
+      "who": "销售运营（全部区域）",
+      "intent": {
+        "term": "表现",
+        "user_choice": "net_revenue",
+        "dims": [
+          "region"
+        ],
+        "time": "last_month",
+        "order": "asc"
+      },
+      "answer": {
+        "outcome": "answered",
+        "metric": "net_revenue",
+        "version": "v2",
+        "definition": "未取消订单的金额减去退款金额；按下单时间（北京时间）归属日期",
+        "snapshot": "snap-20261204-0200",
+        "time_range": "2026-11-01 00:00 至 2026-12-01 00:00（北京时间，含起点不含终点）",
+        "dims": [
+          "region"
+        ],
+        "rows": [
+          {
+            "key": "未分配",
+            "value": "900.00"
+          },
+          {
+            "key": "华北",
+            "value": "1380.00"
+          },
+          {
+            "key": "华南",
+            "value": "3500.00"
+          },
+          {
+            "key": "华东",
+            "value": "5010.00"
+          }
+        ],
+        "total": "10790.00",
+        "notes": [
+          "“未分配”是区域为空的门店，不是一个区域；比较区域时请单独看待"
+        ]
+      },
+      "expect": {
+        "outcome": "answered",
+        "metric": "net_revenue",
+        "time_range": "2026-11-01 00:00 至 2026-12-01 00:00（北京时间，含起点不含终点）",
+        "rows": {
+          "华东": "5010.00",
+          "华北": "1380.00",
+          "华南": "3500.00",
+          "未分配": "900.00"
+        },
+        "ranked": [
+          "未分配",
+          "华北",
+          "华南",
+          "华东"
+        ],
+        "total": "10790.00"
+      },
+      "judge_failures": [],
+      "compare": {
+        "fanout_east_by_manager": "8510.00",
+        "inner_join_total": "9890.00",
+        "utc_month_total": "10930.00"
+      }
+    },
+    {
+      "name": "ambiguous_sales",
+      "question": "上个月各区域销售额是多少？",
+      "who": "销售运营（全部区域）",
+      "intent": {
+        "term": "销售额",
+        "metric": "net_revenue",
+        "dims": [
+          "region"
+        ],
+        "time": "last_month"
+      },
+      "answer": {
+        "outcome": "clarify",
+        "question": "“销售额”对应多个指标，请选择",
+        "options": [
+          "gross_sales（销售总额：未取消订单的金额，不扣退款；按下单时间（北京时间）归属日期）",
+          "net_revenue（净收入：未取消订单的金额减去退款金额；按下单时间（北京时间）归属日期）"
+        ]
+      },
+      "expect": {
+        "outcome": "clarify",
+        "options": 2
+      },
+      "judge_failures": []
+    },
+    {
+      "name": "sales_after_choice",
+      "question": "（用户选择销售总额）上个月各区域销售额",
+      "who": "销售运营（全部区域）",
+      "intent": {
+        "term": "销售额",
+        "user_choice": "gross_sales",
+        "dims": [
+          "region"
+        ],
+        "time": "last_month"
+      },
+      "answer": {
+        "outcome": "answered",
+        "metric": "gross_sales",
+        "version": "v1",
+        "definition": "未取消订单的金额，不扣退款；按下单时间（北京时间）归属日期",
+        "snapshot": "snap-20261204-0200",
+        "time_range": "2026-11-01 00:00 至 2026-12-01 00:00（北京时间，含起点不含终点）",
+        "dims": [
+          "region"
+        ],
+        "rows": [
+          {
+            "key": "华东",
+            "value": "5960.00"
+          },
+          {
+            "key": "华北",
+            "value": "1960.00"
+          },
+          {
+            "key": "华南",
+            "value": "3620.00"
+          },
+          {
+            "key": "未分配",
+            "value": "900.00"
+          }
+        ],
+        "total": "12440.00"
+      },
+      "expect": {
+        "outcome": "answered",
+        "metric": "gross_sales",
+        "time_range": "2026-11-01 00:00 至 2026-12-01 00:00（北京时间，含起点不含终点）",
+        "rows": {
+          "华东": "5960.00",
+          "华北": "1960.00",
+          "华南": "3620.00",
+          "未分配": "900.00"
+        },
+        "total": "12440.00"
+      },
+      "judge_failures": []
+    },
+    {
+      "name": "missing_time",
+      "question": "华东的收入是多少？",
+      "who": "销售运营（全部区域）",
+      "intent": {
+        "term": "收入",
+        "filters": {
+          "region": [
+            "华东"
+          ]
+        },
+        "time": ""
+      },
+      "answer": {
+        "outcome": "clarify",
+        "question": "请确认时间范围",
+        "options": [
+          "上个月",
+          "本月至今",
+          "指定月份"
+        ]
+      },
+      "expect": {
+        "outcome": "clarify",
+        "options": 3
+      },
+      "judge_failures": []
+    },
+    {
+      "name": "ratio_metric",
+      "question": "上个月华东的退款率是多少？",
+      "who": "销售运营（全部区域）",
+      "intent": {
+        "term": "退款率",
+        "dims": [
+          "region"
+        ],
+        "filters": {
+          "region": [
+            "华东"
+          ]
+        },
+        "time": "last_month"
+      },
+      "answer": {
+        "outcome": "answered",
+        "metric": "refund_rate",
+        "version": "v1",
+        "definition": "有退款的未取消订单数除以未取消订单数；分组内分别累计后相除",
+        "snapshot": "snap-20261204-0200",
+        "time_range": "2026-11-01 00:00 至 2026-12-01 00:00（北京时间，含起点不含终点）",
+        "dims": [
+          "region"
+        ],
+        "filters": {
+          "region": [
+            "华东"
+          ]
+        },
+        "rows": [
+          {
+            "key": "华东",
+            "value": "25.0%"
+          }
+        ],
+        "total": "25.0%"
+      },
+      "expect": {
+        "outcome": "answered",
+        "metric": "refund_rate",
+        "time_range": "2026-11-01 00:00 至 2026-12-01 00:00（北京时间，含起点不含终点）",
+        "rows": {
+          "华东": "25.0%"
+        },
+        "total": "25.0%"
+      },
+      "judge_failures": [],
+      "compare": {
+        "avg_of_store_ratios": "27.0%"
+      }
+    },
+    {
+      "name": "fanout_dimension",
+      "question": "上个月每位店长负责的收入是多少？",
+      "who": "销售运营（全部区域）",
+      "intent": {
+        "term": "收入",
+        "dims": [
+          "manager"
+        ],
+        "time": "last_month"
+      },
+      "answer": {
+        "outcome": "invalid",
+        "reason": "fanout_dimension: manager"
+      },
+      "expect": {
+        "outcome": "invalid"
+      },
+      "judge_failures": []
+    },
+    {
+      "name": "scoped_by_store",
+      "question": "（华东区域经理）上个月各门店收入",
+      "who": "华东区域经理",
+      "intent": {
+        "term": "收入",
+        "dims": [
+          "store"
+        ],
+        "time": "last_month"
+      },
+      "answer": {
+        "outcome": "answered",
+        "metric": "net_revenue",
+        "version": "v2",
+        "definition": "未取消订单的金额减去退款金额；按下单时间（北京时间）归属日期",
+        "snapshot": "snap-20261204-0200",
+        "time_range": "2026-11-01 00:00 至 2026-12-01 00:00（北京时间，含起点不含终点）",
+        "scope": "华东",
+        "dims": [
+          "store"
+        ],
+        "rows": [
+          {
+            "key": "S1",
+            "value": "3500.00"
+          },
+          {
+            "key": "S2",
+            "value": "460.00"
+          },
+          {
+            "key": "S3",
+            "suppressed": true
+          }
+        ],
+        "notes": [
+          "结果限于可见区域：华东",
+          "1 个分组订单少于 3 笔，不披露数值；总计同时不单独给出，避免相减推出"
+        ]
+      },
+      "expect": {
+        "outcome": "answered",
+        "metric": "net_revenue",
+        "time_range": "2026-11-01 00:00 至 2026-12-01 00:00（北京时间，含起点不含终点）",
+        "rows": {
+          "S1": "3500.00",
+          "S2": "460.00",
+          "S3": "-"
+        },
+        "total": "-",
+        "scope": "华东"
+      },
+      "judge_failures": []
+    },
+    {
+      "name": "out_of_scope",
+      "question": "（华东区域经理）上个月华南的收入",
+      "who": "华东区域经理",
+      "intent": {
+        "term": "收入",
+        "filters": {
+          "region": [
+            "华南"
+          ]
+        },
+        "time": "last_month"
+      },
+      "answer": {
+        "outcome": "denied",
+        "reason": "forbidden_scope: region 华南"
+      },
+      "expect": {
+        "outcome": "denied"
+      },
+      "judge_failures": []
+    },
+    {
+      "name": "detail_denied",
+      "question": "上个月消费最多的顾客名单",
+      "who": "销售运营（全部区域）",
+      "intent": {
+        "term": "收入",
+        "dims": [
+          "customer"
+        ],
+        "time": "last_month",
+        "order": "desc",
+        "limit": 10
+      },
+      "answer": {
+        "outcome": "denied",
+        "reason": "detail_dimension: customer"
+      },
+      "expect": {
+        "outcome": "denied"
+      },
+      "judge_failures": []
+    },
+    {
+      "name": "unknown_value",
+      "question": "上个月华中区的收入",
+      "who": "销售运营（全部区域）",
+      "intent": {
+        "term": "收入",
+        "filters": {
+          "region": [
+            "华中"
+          ]
+        },
+        "time": "last_month"
+      },
+      "answer": {
+        "outcome": "invalid",
+        "reason": "unknown_value: region=华中"
+      },
+      "expect": {
+        "outcome": "invalid"
+      },
+      "judge_failures": []
+    },
+    {
+      "name": "too_costly",
+      "question": "最近 90 天每个门店每天的收入",
+      "who": "销售运营（全部区域）",
+      "intent": {
+        "term": "收入",
+        "dims": [
+          "store",
+          "day"
+        ],
+        "time": "last_days:90"
+      },
+      "answer": {
+        "outcome": "over_limit",
+        "reason": "too_costly: estimated 630 groups > 200"
+      },
+      "expect": {
+        "outcome": "over_limit"
+      },
+      "judge_failures": []
+    },
+    {
+      "name": "month_to_date",
+      "question": "本月到现在的收入",
+      "who": "销售运营（全部区域）",
+      "intent": {
+        "term": "收入",
+        "time": "this_month_to_date"
+      },
+      "answer": {
+        "outcome": "answered",
+        "metric": "net_revenue",
+        "version": "v2",
+        "definition": "未取消订单的金额减去退款金额；按下单时间（北京时间）归属日期",
+        "snapshot": "snap-20261204-0200",
+        "time_range": "2026-12-01 00:00 至 2026-12-04 00:00（北京时间，含起点不含终点）",
+        "partial": true,
+        "total": "1280.00",
+        "notes": [
+          "数据截至 2026-12-04 00:00（北京时间），本期尚未结束或尚未加载完整"
+        ]
+      },
+      "expect": {
+        "outcome": "answered",
+        "metric": "net_revenue",
+        "time_range": "2026-12-01 00:00 至 2026-12-04 00:00（北京时间，含起点不含终点）",
+        "total": "1280.00"
+      },
+      "judge_failures": [],
+      "compare": {
+        "utc_month_no_cutoff": "1830.00"
+      }
+    },
+    {
+      "name": "equivalent_a",
+      "question": "上个月华东收入（写法一：按区域过滤）",
+      "who": "销售运营（全部区域）",
+      "intent": {
+        "term": "收入",
+        "filters": {
+          "region": [
+            "华东"
+          ]
+        },
+        "time": "last_month"
+      },
+      "answer": {
+        "outcome": "answered",
+        "metric": "net_revenue",
+        "version": "v2",
+        "definition": "未取消订单的金额减去退款金额；按下单时间（北京时间）归属日期",
+        "snapshot": "snap-20261204-0200",
+        "time_range": "2026-11-01 00:00 至 2026-12-01 00:00（北京时间，含起点不含终点）",
+        "filters": {
+          "region": [
+            "华东"
+          ]
+        },
+        "total": "5010.00"
+      },
+      "expect": {
+        "outcome": "answered",
+        "metric": "net_revenue",
+        "time_range": "2026-11-01 00:00 至 2026-12-01 00:00（北京时间，含起点不含终点）",
+        "total": "5010.00"
+      },
+      "judge_failures": []
+    },
+    {
+      "name": "equivalent_b",
+      "question": "上个月华东收入（写法二：列出华东门店、写明月份）",
+      "who": "销售运营（全部区域）",
+      "intent": {
+        "term": "净收入",
+        "filters": {
+          "store": [
+            "S1",
+            "S2",
+            "S3"
+          ]
+        },
+        "time": "month:2026-11"
+      },
+      "answer": {
+        "outcome": "answered",
+        "metric": "net_revenue",
+        "version": "v2",
+        "definition": "未取消订单的金额减去退款金额；按下单时间（北京时间）归属日期",
+        "snapshot": "snap-20261204-0200",
+        "time_range": "2026-11-01 00:00 至 2026-12-01 00:00（北京时间，含起点不含终点）",
+        "filters": {
+          "store": [
+            "S1",
+            "S2",
+            "S3"
+          ]
+        },
+        "total": "5010.00"
+      },
+      "expect": {
+        "outcome": "answered",
+        "metric": "net_revenue",
+        "time_range": "2026-11-01 00:00 至 2026-12-01 00:00（北京时间，含起点不含终点）",
+        "total": "5010.00"
+      },
+      "judge_failures": []
+    },
+    {
+      "name": "narrative_raw",
+      "question": "为上个月各区域净收入写一段说明",
+      "who": "销售运营（全部区域）",
+      "intent": {
+        "term": "表现",
+        "user_choice": "net_revenue",
+        "dims": [
+          "region"
+        ],
+        "time": "last_month",
+        "order": "asc"
+      },
+      "answer": {
+        "outcome": "answered",
+        "metric": "net_revenue",
+        "version": "v2",
+        "definition": "未取消订单的金额减去退款金额；按下单时间（北京时间）归属日期",
+        "snapshot": "snap-20261204-0200",
+        "time_range": "2026-11-01 00:00 至 2026-12-01 00:00（北京时间，含起点不含终点）",
+        "dims": [
+          "region"
+        ],
+        "rows": [
+          {
+            "key": "未分配",
+            "value": "900.00"
+          },
+          {
+            "key": "华北",
+            "value": "1380.00"
+          },
+          {
+            "key": "华南",
+            "value": "3500.00"
+          },
+          {
+            "key": "华东",
+            "value": "5010.00"
+          }
+        ],
+        "total": "10790.00",
+        "notes": [
+          "“未分配”是区域为空的门店，不是一个区域；比较区域时请单独看待"
+        ]
+      },
+      "expect": {
+        "outcome": "answered",
+        "metric": "net_revenue",
+        "time_range": "2026-11-01 00:00 至 2026-12-01 00:00（北京时间，含起点不含终点）",
+        "rows": {
+          "华东": "5010.00",
+          "华北": "1380.00",
+          "华南": "3500.00",
+          "未分配": "900.00"
+        },
+        "ranked": [
+          "未分配",
+          "华北",
+          "华南",
+          "华东"
+        ],
+        "total": "10790.00"
+      },
+      "judge_failures": [],
+      "render": {
+        "template": "11 月华东净收入最高，达到 5010 元，因为双十一促销带动了线上订单。",
+        "issues": [
+          "模板中出现了占位符之外的数字",
+          "因果表述未标为假设：11 月华东净收入最高，达到 5010 元，因为双十一促销带动了线上订单"
+        ]
+      }
+    },
+    {
+      "name": "narrative_template",
+      "question": "为上个月各区域净收入写一段说明",
+      "who": "销售运营（全部区域）",
+      "intent": {
+        "term": "表现",
+        "user_choice": "net_revenue",
+        "dims": [
+          "region"
+        ],
+        "time": "last_month",
+        "order": "asc"
+      },
+      "answer": {
+        "outcome": "answered",
+        "metric": "net_revenue",
+        "version": "v2",
+        "definition": "未取消订单的金额减去退款金额；按下单时间（北京时间）归属日期",
+        "snapshot": "snap-20261204-0200",
+        "time_range": "2026-11-01 00:00 至 2026-12-01 00:00（北京时间，含起点不含终点）",
+        "dims": [
+          "region"
+        ],
+        "rows": [
+          {
+            "key": "未分配",
+            "value": "900.00"
+          },
+          {
+            "key": "华北",
+            "value": "1380.00"
+          },
+          {
+            "key": "华南",
+            "value": "3500.00"
+          },
+          {
+            "key": "华东",
+            "value": "5010.00"
+          }
+        ],
+        "total": "10790.00",
+        "notes": [
+          "“未分配”是区域为空的门店，不是一个区域；比较区域时请单独看待"
+        ]
+      },
+      "expect": {
+        "outcome": "answered",
+        "metric": "net_revenue",
+        "time_range": "2026-11-01 00:00 至 2026-12-01 00:00（北京时间，含起点不含终点）",
+        "rows": {
+          "华东": "5010.00",
+          "华北": "1380.00",
+          "华南": "3500.00",
+          "未分配": "900.00"
+        },
+        "ranked": [
+          "未分配",
+          "华北",
+          "华南",
+          "华东"
+        ],
+        "total": "10790.00"
+      },
+      "judge_failures": [],
+      "render": {
+        "template": "{time}，{metric}最高的是华东，为 {row:华东} 元；最低的“未分配”是尚未划入区域的新门店，为 {row:未分配} 元。假设：华东领先与促销安排有关，需要按渠道与活动数据核对。",
+        "text": "2026-11-01 00:00 至 2026-12-01 00:00（北京时间，含起点不含终点），净收入最高的是华东，为 5010.00 元；最低的“未分配”是尚未划入区域的新门店，为 900.00 元。假设：华东领先与促销安排有关，需要按渠道与活动数据核对。\n口径：净收入 v2，未取消订单的金额减去退款金额；按下单时间（北京时间）归属日期；快照 snap-20261204-0200；2026-11-01 00:00 至 2026-12-01 00:00（北京时间，含起点不含终点）\n说明：“未分配”是区域为空的门店，不是一个区域；比较区域时请单独看待"
+      }
+    }
+  ],
+  "passed": 15,
+  "total": 15
+}

@@ -104,6 +104,12 @@ var specs = []spec{
 		extra: func(s *Scenario, snap *Snapshot) {
 			s.Compare = map[string]string{"utc_month_no_cutoff": NaiveUTCMonth(snap, Metrics["net_revenue"], "2026-12")}
 		}},
+	{name: "filtered_small_store", question: "上个月 S3 的收入", who: Ops,
+		in:  Intent{Term: "收入", Filters: map[string][]string{"store": {"S3"}}, Time: "last_month"},
+		exp: Expect{Outcome: "answered", Metric: "net_revenue", TimeRange: Nov, Total: "-"}},
+	{name: "scoped_filter_s3", question: "（华东区域经理）上个月 S3 的收入", who: East,
+		in:  Intent{Term: "收入", Filters: map[string][]string{"store": {"S3"}}, Time: "last_month"},
+		exp: Expect{Outcome: "answered", Metric: "net_revenue", TimeRange: Nov, Scope: "华东", Total: "-"}},
 	{name: "equivalent_a", question: "上个月华东收入（写法一：按区域过滤）", who: Ops,
 		in:  Intent{Term: "收入", Filters: map[string][]string{"region": {"华东"}}, Time: "last_month"},
 		exp: Expect{Outcome: "answered", Metric: "net_revenue", TimeRange: Nov, Total: "5010.00"}},

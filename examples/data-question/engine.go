@@ -154,6 +154,8 @@ func Execute(p *Plan, who Principal, snap *Snapshot, pol Policy) Answer {
 	}
 	if suppressed > 0 {
 		a.Notes = append(a.Notes, fmt.Sprintf("%d 个分组订单少于 %d 笔，不披露数值；总计同时不单独给出，避免相减推出", suppressed, pol.MinGroupOrders))
+	} else if total.Orders < pol.MinGroupOrders {
+		a.Notes = append(a.Notes, fmt.Sprintf("结果所依据的订单少于 %d 笔，不披露数值", pol.MinGroupOrders))
 	} else {
 		a.Total = format(m, total.Num, total.Den)
 	}

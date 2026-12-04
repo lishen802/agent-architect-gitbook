@@ -62,7 +62,7 @@ func TestBusinessTimezoneBoundaries(t *testing.T) {
 			t.Fatalf("row %s outside November", k)
 		}
 	}
-	dec := ask(t, Intent{Term: "收入", Filters: map[string][]string{"store": {"S1"}}, Time: "month:2026-12"}, Ops)
+	dec := Ask(Intent{Term: "收入", Filters: map[string][]string{"store": {"S1"}}, Time: "month:2026-12"}, Ops, NewSnapshot(), pol)
 	if dec.Total != "440.00" {
 		t.Fatalf("C01 (07:00 CST on Dec 1) belongs to December, C04 is after load: %+v", dec)
 	}
@@ -251,6 +251,37 @@ func TestScopeCannotBeWidenedByFilters(t *testing.T) {
 	}
 	if err := validateErr(Intent{Term: "收入", Filters: map[string][]string{"store": {"S1"}}, Time: "last_month"}, East); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestFilteredSingleStoreWithholdsTotal(t *testing.T) {
+	a := ask(t, Intent{Term: "收入", Filters: map[string][]string{"store": {"S3"}}, Time: "last_month"}, Ops)
+	if a.Outcome != "answered" || a.Total != "" || !strings.Contains(strings.Join(a.Notes, ";"), "结果所依据的订单少于") {
+		t.Fatalf("S3 ungrouped total must be withheld: %+v", a)
+	}
+	cnt := ask(t, Intent{Term: "订单数", Filters: map[string][]string{"store": {"S3"}}, Time: "last_month"}, Ops)
+	if cnt.Total != "" {
+		t.Fatalf("S3 order count must be withheld, got %s", cnt.Total)
+	}
+	ok := ask(t, Intent{Term: "收入", Filters: map[string][]string{"store": {"S2"}}, Time: "last_month"}, Ops)
+	if ok.Total != "460.00" {
+		t.Fatalf("S2 has 3 orders and should be disclosed: %+v", ok)
+	}
+	pol := DefaultPolicy
+	pol.MinGroupOrders = 2
+	b := Ask(Intent{Term: "收入", Filters: map[string][]string{"store": {"S3"}}, Time: "last_month"}, Ops, NewSnapshot(), pol)
+	if b.Total != "1050.00" {
+		t.Fatalf("with k=2, S3 ungrouped total should be disclosed: %+v", b)
+	}
+}
+
+func TestRegionalManagerFilteredStoreWithholdsTotal(t *testing.T) {
+	a := ask(t, Intent{Term: "收入", Filters: map[string][]string{"store": {"S3"}}, Time: "last_month"}, East)
+	if a.Outcome != "answered" || a.Scope != "华东" || a.Total != "" {
+		t.Fatalf("East manager asking S3 must not receive 1050.00: %+v", a)
+	}
+	if !strings.Contains(strings.Join(a.Notes, ";"), "结果所依据的订单少于") {
+		t.Fatalf("missing withhold note: %+v", a)
 	}
 }
 
@@ -444,8 +475,10 @@ func TestHalfOpenRangeAtExactBoundary(t *testing.T) {
 	snap := NewSnapshot()
 	// 北京时间 12 月 1 日 00:00 整：属于 12 月，不属于 11 月
 	snap.Orders = append(snap.Orders, o("X01", "S6", "app", "C99", "2026-11-30T16:00:00Z", 10000, 0, "paid"))
-	nov := Ask(Intent{Term: "收入", Filters: map[string][]string{"region": {"华北"}}, Time: "last_month"}, Ops, snap, DefaultPolicy)
-	dec := Ask(Intent{Term: "收入", Filters: map[string][]string{"region": {"华北"}}, Time: "month:2026-12"}, Ops, snap, DefaultPolicy)
+	pol := DefaultPolicy
+	pol.MinGroupOrders = 1 // 本项只核对半开区间归属，不测披露阈值
+	nov := Ask(Intent{Term: "收入", Filters: map[string][]string{"region": {"华北"}}, Time: "last_month"}, Ops, snap, pol)
+	dec := Ask(Intent{Term: "收入", Filters: map[string][]string{"region": {"华北"}}, Time: "month:2026-12"}, Ops, snap, pol)
 	if nov.Total != "1380.00" || dec.Total != "330.00" {
 		t.Fatalf("boundary order misplaced: nov %s dec %s", nov.Total, dec.Total)
 	}

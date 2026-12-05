@@ -1,38 +1,5 @@
-"""第 14、15 章插图：图 14-1 知识客服的三阶段演进；图 15-1 提交边界与结果不明的恢复。"""
+"""第 15 章插图：图 15-1 提交边界与结果不明的恢复。第 14 章插图改由 build-ch14-figures.py 生成。"""
 from figlib import Figure, chip
-
-
-def support_stages():
-    f = Figure(1000, 740, '图 14-1 知识客服的三阶段演进',
-               '阶段一为固定检索问答；阶段二在其上增加会话状态、澄清与转人工规则和人工交接；'
-               '阶段三再增加按职责路由、业务查询接口、结构化草稿校验与确认后提交。每一阶段保留前一阶段的链路。',
-               label='图 14-1｜知识客服的三阶段演进：每一阶段只增加新需求要求的部件')
-    stages = [
-        ('阶段一 · 知识问答', '交付：带来源的回答或缺口', [
-            ('问题与身份', 'neutral'), ('确认适用范围', 'code'), ('授权范围内检索', 'external'),
-            ('基于材料生成', 'model'), ('引用与结果检查', 'code'), ('回答或说明缺口', 'neutral')]),
-        ('阶段二 · 多轮与转人工', '交付：可追踪的会话与交接', [
-            ('阶段一链路', 'state'), ('+ 会话状态', 'state'), ('+ 澄清与转接规则', 'code'),
-            ('+ 人工接手与交接', 'human')]),
-        ('阶段三 · 业务办理', '交付：经核对的业务结果', [
-            ('阶段二链路', 'state'), ('+ 按职责路由', 'code'), ('+ 业务查询接口', 'external'),
-            ('+ 结构化草稿与校验', 'code'), ('+ 确认后提交', 'human'), ('+ 按业务记录核对', 'code')]),
-    ]
-    for i, (name, sub, items) in enumerate(stages):
-        x = 30 + i * 320
-        f.group(x, 80, 300, 560, name, kind='state')
-        f.text(x + 20, 122, sub, 17, '#475569')
-        y = 146
-        prev = None
-        for t, k in items:
-            c = chip(f, x + 24, y, t, k, w=252, h=48, strong=t.startswith('+'))
-            if prev:
-                f.arrow((c['cx'], prev['b'] + 2), (c['cx'], c['y'] - 6), style='flow')
-            prev = c
-            y += 48 + 28
-    f.text(36, 676, '“+” 表示本阶段新增的部件；新增依据是新的交付物，而不是对话轮数。', 17, '#475569')
-    f.legend(36, 716, ['model', 'code', 'external', 'human', 'state'])
-    f.save('14-support-stages.svg')
 
 
 def submit_boundary():
@@ -70,5 +37,4 @@ def submit_boundary():
 
 
 if __name__ == '__main__':
-    support_stages()
     submit_boundary()

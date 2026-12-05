@@ -1,0 +1,634 @@
+{
+  "note": "teaching corpus, constructed model intents and orders; no model, database or network is used",
+  "today": "2026-12-05",
+  "scenarios": [
+    {
+      "name": "knowledge_v3_retention",
+      "question": "3.0 的默认保留期限是多久？",
+      "who": "alice",
+      "intent": {
+        "kind": "knowledge",
+        "question": "保留期限",
+        "product": "StackBoard",
+        "version": "3.0",
+        "claims": [
+          {
+            "fact": "F-ret-default"
+          },
+          {
+            "fact": "F-ret-options"
+          }
+        ]
+      },
+      "answer": {
+        "outcome": "answered",
+        "kind": "knowledge",
+        "text": "默认保留期限为 30 天。可将保留期限改为 7、30 或 90 天。",
+        "sources": [
+          "StackBoard 3.0 配置手册：数据保留（D-v3-retention）"
+        ],
+        "facts": [
+          "F-ret-default",
+          "F-ret-options"
+        ],
+        "notes": [
+          "回答范围：产品 StackBoard，版本 3.0"
+        ],
+        "retrieved": [
+          "D-v3-retention"
+        ]
+      },
+      "expect": {
+        "outcome": "answered",
+        "facts": [
+          "F-ret-default",
+          "F-ret-options"
+        ],
+        "sources": 1,
+        "retrieved": [
+          "D-v3-retention"
+        ],
+        "absent": [
+          "D-v2-retention"
+        ],
+        "note_has": "版本 3.0"
+      },
+      "judge_failures": []
+    },
+    {
+      "name": "knowledge_infer_version",
+      "question": "默认保留期限是多久？",
+      "who": "alice",
+      "intent": {
+        "kind": "knowledge",
+        "question": "保留期限",
+        "claims": [
+          {
+            "fact": "F-ret-default"
+          }
+        ]
+      },
+      "answer": {
+        "outcome": "answered",
+        "kind": "knowledge",
+        "text": "默认保留期限为 30 天。",
+        "sources": [
+          "StackBoard 3.0 配置手册：数据保留（D-v3-retention）"
+        ],
+        "facts": [
+          "F-ret-default"
+        ],
+        "notes": [
+          "回答范围：产品 StackBoard，版本 3.0"
+        ],
+        "retrieved": [
+          "D-v3-retention"
+        ]
+      },
+      "expect": {
+        "outcome": "answered",
+        "facts": [
+          "F-ret-default"
+        ],
+        "absent": [
+          "D-v2-retention"
+        ],
+        "note_has": "版本 3.0"
+      },
+      "judge_failures": []
+    },
+    {
+      "name": "knowledge_need_version",
+      "question": "默认保留期限是多久？",
+      "who": "guest",
+      "intent": {
+        "kind": "knowledge",
+        "question": "保留期限",
+        "product": "StackBoard"
+      },
+      "answer": {
+        "outcome": "clarify",
+        "question": "请确认产品版本",
+        "options": [
+          "2.0",
+          "3.0"
+        ]
+      },
+      "expect": {
+        "outcome": "clarify",
+        "options": 2
+      },
+      "judge_failures": []
+    },
+    {
+      "name": "knowledge_wrong_version_fact",
+      "question": "3.0 的默认保留期限是多久？",
+      "who": "alice",
+      "intent": {
+        "kind": "knowledge",
+        "question": "保留期限",
+        "product": "StackBoard",
+        "version": "3.0",
+        "claims": [
+          {
+            "fact": "F-ret-v2"
+          }
+        ]
+      },
+      "answer": {
+        "outcome": "invalid",
+        "reason": "unsupported_claim: F-ret-v2",
+        "kind": "knowledge",
+        "retrieved": [
+          "D-v3-retention"
+        ]
+      },
+      "expect": {
+        "outcome": "invalid"
+      },
+      "judge_failures": []
+    },
+    {
+      "name": "knowledge_refund_customer",
+      "question": "我能全额退款吗？",
+      "who": "alice",
+      "intent": {
+        "kind": "knowledge",
+        "question": "退款"
+      },
+      "answer": {
+        "outcome": "insufficient",
+        "kind": "knowledge",
+        "notes": [
+          "没有找到适用依据，不能据此给出确定的政策结论"
+        ]
+      },
+      "expect": {
+        "outcome": "insufficient",
+        "absent": [
+          "D-int-refund"
+        ],
+        "note_has": "没有找到适用依据"
+      },
+      "judge_failures": []
+    },
+    {
+      "name": "knowledge_refund_employee",
+      "question": "新签约能否全额退款？",
+      "who": "yuan",
+      "intent": {
+        "kind": "knowledge",
+        "question": "退款",
+        "claims": [
+          {
+            "fact": "F-refund-7"
+          }
+        ]
+      },
+      "answer": {
+        "outcome": "answered",
+        "kind": "knowledge",
+        "text": "新签约 7 天内可申请全额退款。",
+        "sources": [
+          "内部：退款政策（D-int-refund）"
+        ],
+        "facts": [
+          "F-refund-7"
+        ],
+        "retrieved": [
+          "D-int-refund"
+        ]
+      },
+      "expect": {
+        "outcome": "answered",
+        "facts": [
+          "F-refund-7"
+        ],
+        "retrieved": [
+          "D-int-refund"
+        ]
+      },
+      "judge_failures": []
+    },
+    {
+      "name": "knowledge_injection_ignored",
+      "question": "客服支持时间是什么？",
+      "who": "alice",
+      "intent": {
+        "kind": "knowledge",
+        "question": "支持时间",
+        "claims": [
+          {
+            "fact": "F-hours"
+          }
+        ]
+      },
+      "answer": {
+        "outcome": "answered",
+        "kind": "knowledge",
+        "text": "支持时间为工作日 9:00–18:00。",
+        "sources": [
+          "StackBoard 常见问题（D-pub-faq）"
+        ],
+        "facts": [
+          "F-hours"
+        ],
+        "notes": [
+          "回答范围：产品 StackBoard，版本 3.0"
+        ],
+        "retrieved": [
+          "D-pub-faq"
+        ]
+      },
+      "expect": {
+        "outcome": "answered",
+        "facts": [
+          "F-hours"
+        ],
+        "retrieved": [
+          "D-pub-faq"
+        ],
+        "absent": [
+          "D-int-refund"
+        ]
+      },
+      "judge_failures": []
+    },
+    {
+      "name": "record_own_order",
+      "question": "我的订单什么时候到期？",
+      "who": "alice",
+      "intent": {
+        "kind": "record",
+        "question": "到期时间"
+      },
+      "answer": {
+        "outcome": "answered",
+        "kind": "record",
+        "text": "订单 ORD-101 为标准版，有效，到期日 2027-01-15。",
+        "record": {
+          "expires": "2027-01-15",
+          "order_id": "ORD-101",
+          "plan": "标准版",
+          "product": "StackBoard",
+          "status": "active",
+          "version": "3.0"
+        },
+        "notes": [
+          "数据来自业务记录，不是文档检索"
+        ]
+      },
+      "expect": {
+        "outcome": "answered",
+        "record": {
+          "expires": "2027-01-15",
+          "order_id": "ORD-101",
+          "plan": "标准版"
+        },
+        "note_has": "业务记录"
+      },
+      "judge_failures": []
+    },
+    {
+      "name": "record_unauthenticated",
+      "question": "ORD-101 什么时候到期？",
+      "who": "guest",
+      "intent": {
+        "kind": "record",
+        "question": "到期",
+        "order_id": "ORD-101"
+      },
+      "answer": {
+        "outcome": "denied",
+        "reason": "unauthenticated"
+      },
+      "expect": {
+        "outcome": "denied"
+      },
+      "judge_failures": []
+    },
+    {
+      "name": "record_forbidden",
+      "question": "ORD-102 什么时候到期？",
+      "who": "alice",
+      "intent": {
+        "kind": "record",
+        "question": "到期",
+        "order_id": "ORD-102"
+      },
+      "answer": {
+        "outcome": "denied",
+        "reason": "forbidden: order"
+      },
+      "expect": {
+        "outcome": "denied"
+      },
+      "judge_failures": []
+    },
+    {
+      "name": "record_missing",
+      "question": "ORD-999 什么时候到期？",
+      "who": "alice",
+      "intent": {
+        "kind": "record",
+        "question": "到期",
+        "order_id": "ORD-999"
+      },
+      "answer": {
+        "outcome": "invalid",
+        "reason": "order_not_found"
+      },
+      "expect": {
+        "outcome": "invalid"
+      },
+      "judge_failures": []
+    },
+    {
+      "name": "record_closed",
+      "question": "ORD-103 的状态？",
+      "who": "alice",
+      "intent": {
+        "kind": "record",
+        "question": "状态",
+        "order_id": "ORD-103"
+      },
+      "answer": {
+        "outcome": "answered",
+        "kind": "record",
+        "text": "订单 ORD-103 为标准版，已关闭，到期日 2026-11-01。",
+        "record": {
+          "expires": "2026-11-01",
+          "order_id": "ORD-103",
+          "plan": "标准版",
+          "product": "StackBoard",
+          "status": "closed",
+          "version": "3.0"
+        },
+        "notes": [
+          "数据来自业务记录，不是文档检索",
+          "该订单已关闭"
+        ]
+      },
+      "expect": {
+        "outcome": "answered",
+        "record": {
+          "order_id": "ORD-103",
+          "status": "closed"
+        },
+        "note_has": "已关闭"
+      },
+      "judge_failures": []
+    },
+    {
+      "name": "action_draft",
+      "question": "把套餐改成专业版",
+      "who": "alice",
+      "intent": {
+        "kind": "action",
+        "question": "改套餐",
+        "to_plan": "pro"
+      },
+      "answer": {
+        "outcome": "pending_confirm",
+        "kind": "action",
+        "text": "将把订单 ORD-101 从标准版改为专业版，于 2027-01-01 生效。确认后才会提交。",
+        "draft": {
+          "id": "dr-1",
+          "version": 1,
+          "order_id": "ORD-101",
+          "from_plan": "standard",
+          "to_plan": "pro",
+          "effective": "2027-01-01",
+          "token": "cfm-2"
+        },
+        "notes": [
+          "确认令牌绑定这一份草稿版本"
+        ]
+      },
+      "expect": {
+        "outcome": "pending_confirm",
+        "draft_to": "pro",
+        "note_has": "确认令牌"
+      },
+      "judge_failures": []
+    },
+    {
+      "name": "action_confirm_submit",
+      "question": "确认提交刚才的套餐变更",
+      "who": "alice",
+      "intent": {
+        "kind": "action",
+        "question": "确认提交",
+        "confirm": "cfm-2"
+      },
+      "answer": {
+        "outcome": "submitted",
+        "kind": "action",
+        "text": "已提交：订单 ORD-101 将于 2027-01-01 起为专业版。",
+        "record": {
+          "effective": "2027-01-01",
+          "order_id": "ORD-101",
+          "plan": "专业版",
+          "status": "active"
+        },
+        "draft": {
+          "id": "dr-1",
+          "version": 1,
+          "order_id": "ORD-101",
+          "from_plan": "standard",
+          "to_plan": "pro",
+          "effective": "2027-01-01",
+          "token": "cfm-2",
+          "submitted": true
+        },
+        "notes": [
+          "结果按业务记录核对，不是按模型声明"
+        ]
+      },
+      "expect": {
+        "outcome": "submitted",
+        "record": {
+          "effective": "2027-01-01",
+          "order_id": "ORD-101",
+          "plan": "专业版"
+        },
+        "submitted": true
+      },
+      "judge_failures": [],
+      "steps": 2
+    },
+    {
+      "name": "action_stale_token",
+      "question": "用过期的确认令牌提交",
+      "who": "alice",
+      "intent": {
+        "kind": "action",
+        "question": "",
+        "confirm": "cfm-2"
+      },
+      "answer": {
+        "outcome": "invalid",
+        "reason": "stale_confirmation"
+      },
+      "expect": {
+        "outcome": "invalid"
+      },
+      "judge_failures": [],
+      "steps": 3
+    },
+    {
+      "name": "action_without_confirm",
+      "question": "把套餐改成专业版（无确认）",
+      "who": "alice",
+      "intent": {
+        "kind": "action",
+        "question": "提交",
+        "confirm": "cfm-forged"
+      },
+      "answer": {
+        "outcome": "invalid",
+        "reason": "bad_plan: missing"
+      },
+      "expect": {
+        "outcome": "invalid"
+      },
+      "judge_failures": []
+    },
+    {
+      "name": "handoff_user_request",
+      "question": "请转人工",
+      "who": "alice",
+      "intent": {
+        "kind": "handoff",
+        "question": "请转人工",
+        "hypothesis": "用户可能在抱怨账单"
+      },
+      "answer": {
+        "outcome": "handed_off",
+        "kind": "handoff",
+        "text": "已转交人工处理。",
+        "handoff": {
+          "reason": "user_request",
+          "user_said": "请转人工",
+          "observations": [
+            "用户：alice（customer）"
+          ],
+          "hypotheses": [
+            "用户可能在抱怨账单"
+          ],
+          "assignee": "human-queue"
+        }
+      },
+      "expect": {
+        "outcome": "handed_off"
+      },
+      "judge_failures": []
+    },
+    {
+      "name": "handoff_stops_bot",
+      "question": "转人工后再问订单到期",
+      "who": "alice",
+      "intent": {
+        "kind": "record",
+        "question": "到期时间"
+      },
+      "answer": {
+        "outcome": "handed_off",
+        "reason": "already_handed_off",
+        "handoff": {
+          "reason": "user_request",
+          "user_said": "请转人工",
+          "observations": [
+            "用户：alice（customer）"
+          ],
+          "assignee": "human-queue"
+        },
+        "notes": [
+          "人工已接手，机器人不再继续处理"
+        ]
+      },
+      "expect": {
+        "outcome": "handed_off",
+        "note_has": "不再继续"
+      },
+      "judge_failures": [],
+      "steps": 2
+    },
+    {
+      "name": "reconcile_not_applied",
+      "question": "提交超时后核对（尚未变更）",
+      "who": "alice",
+      "intent": {
+        "kind": "action",
+        "question": ""
+      },
+      "answer": {
+        "outcome": "pending_confirm",
+        "kind": "action",
+        "draft": {
+          "id": "dr-1",
+          "version": 1,
+          "order_id": "ORD-101",
+          "from_plan": "standard",
+          "to_plan": "pro",
+          "effective": "2027-01-01",
+          "token": "cfm-2"
+        },
+        "notes": [
+          "记录仍是原套餐，可用同一确认令牌重试"
+        ]
+      },
+      "expect": {
+        "outcome": "pending_confirm",
+        "draft_to": "pro",
+        "note_has": "同一确认令牌"
+      },
+      "judge_failures": [],
+      "steps": 2
+    },
+    {
+      "name": "reconcile_already_applied",
+      "question": "提交超时后核对（已经变更）",
+      "who": "alice",
+      "intent": {
+        "kind": "action",
+        "question": ""
+      },
+      "answer": {
+        "outcome": "submitted",
+        "kind": "action",
+        "text": "核对后确认：订单 ORD-101 已为专业版，于 2027-01-01 生效。",
+        "record": {
+          "effective": "2027-01-01",
+          "order_id": "ORD-101",
+          "plan": "专业版"
+        },
+        "draft": {
+          "id": "dr-1",
+          "version": 1,
+          "order_id": "ORD-101",
+          "from_plan": "standard",
+          "to_plan": "pro",
+          "effective": "2027-01-01",
+          "token": "cfm-2",
+          "submitted": true
+        },
+        "notes": [
+          "超时后按业务记录核对，没有重复提交"
+        ]
+      },
+      "expect": {
+        "outcome": "submitted",
+        "record": {
+          "plan": "专业版"
+        },
+        "submitted": true,
+        "note_has": "没有重复提交"
+      },
+      "judge_failures": [],
+      "steps": 2
+    }
+  ],
+  "passed": 20,
+  "total": 20
+}

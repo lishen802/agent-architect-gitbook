@@ -138,45 +138,11 @@ func doKnowledge(in Intent, who Principal, sess *Session) Answer {
 		return refusal(err)
 	}
 	hits := Retrieve(in.Question, who, product, version)
-	ids := make([]string, 0, len(hits))
-	for _, d := range hits {
-		ids = append(ids, d.ID)
-	}
-	allowed := map[string]Fact{}
-	for _, d := range hits {
-		for _, f := range d.Facts {
-			allowed[f.ID] = f
-		}
-	}
-	if len(in.Claims) == 0 {
-		if len(allowed) == 0 {
-			return Answer{Outcome: "insufficient", Kind: "knowledge", Retrieved: ids,
-				Notes: []string{"没有找到适用依据，不能据此给出确定的政策结论"}}
-		}
-		return Answer{Outcome: "insufficient", Kind: "knowledge", Retrieved: ids,
-			Notes: []string{"已检索到材料，但回答没有引用适用事实"}}
-	}
-	var texts, sources, factIDs []string
-	seenSrc := map[string]bool{}
-	for _, c := range in.Claims {
-		f, ok := allowed[c.Fact]
-		if !ok {
-			return Answer{Outcome: "invalid", Kind: "knowledge", Reason: ErrBadClaim.Error() + ": " + c.Fact, Retrieved: ids}
-		}
-		factIDs = append(factIDs, f.ID)
-		texts = append(texts, f.Text)
-		_, doc, _ := FactByID(f.ID)
-		if !seenSrc[doc.ID] {
-			sources = append(sources, doc.Title+"（"+doc.ID+"）")
-			seenSrc[doc.ID] = true
-		}
-	}
-	a := Answer{Outcome: "answered", Kind: "knowledge", Text: strings.Join(texts, "。") + "。",
-		Sources: sources, Facts: factIDs, Retrieved: ids}
-	if version != "" {
+	a := knowledgeFromHits(in, hits)
+	if a.Outcome == "answered" && version != "" {
 		a.Notes = append(a.Notes, "回答范围：产品 "+product+"，版本 "+version)
 	}
-	if product != "" {
+	if a.Outcome == "answered" && product != "" {
 		sess.Product, sess.Version = product, version
 	}
 	return a
@@ -295,10 +261,7 @@ func doHandoff(in Intent, who Principal, sess *Session, reason string) Answer {
 }
 
 func resolveScope(in Intent, who Principal, sess *Session) (string, string, error) {
-	product := in.Product
-	if product == "" {
-		product = sess.Product
-	}
+	product := first(in.Product, sess.Product)
 	if product == "" {
 		// 客户若只有一种在用产品，采用订单上的产品并在回答中注明
 		if who.Role == "customer" {
@@ -313,12 +276,16 @@ func resolveScope(in Intent, who Principal, sess *Session) (string, string, erro
 					return p, first(in.Version, sess.Version, v), nil
 				}
 			}
-			return "", "", &Clarify{Question: "请确认产品", Options: []string{"StackBoard"}}
+			return "", "", &Clarify{Question: "请确认产品", Options: knownProducts()}
 		}
-		// 员工与未登录用户：没有可推断的订单时，先按已给出版本检索通用文档
-		return "", first(in.Version, sess.Version), nil
+		if who.Role == "employee" {
+			// 不绑定产品时只检索未标注产品的通用政策，见 Retrieve
+			return "", first(in.Version, sess.Version), nil
+		}
+		// 访客在产品无法确定时先列出可选项，不得带着空范围去检索
+		return "", "", &Clarify{Question: "请确认产品", Options: knownProducts()}
 	}
-	if product != "StackBoard" {
+	if !productKnown(product) {
 		return "", "", fmt.Errorf("%w: %s", ErrBadProduct, product)
 	}
 	version := first(in.Version, sess.Version)
@@ -333,8 +300,9 @@ func resolveScope(in Intent, who Principal, sess *Session) (string, string, erro
 			version = vs[0]
 		}
 	}
-	if version == "" {
-		return product, "", &Clarify{Question: "请确认产品版本", Options: []string{"2.0", "3.0"}}
+	vers := versionsFor(product)
+	if version == "" && len(vers) > 0 {
+		return product, "", &Clarify{Question: "请确认产品版本", Options: vers}
 	}
 	return product, version, nil
 }
@@ -375,6 +343,9 @@ func Retrieve(q string, who Principal, product, version string) []Doc {
 	var hits []Doc
 	for _, d := range Docs {
 		if d.Access == "internal" && !who.Internal {
+			continue
+		}
+		if product == "" && d.Product != "" {
 			continue
 		}
 		if d.Product != "" && product != "" && d.Product != product {
@@ -477,4 +448,95 @@ func Reconcile(sess *Session, store *Store) Answer {
 			Notes: []string{"记录仍是原套餐，可用同一确认令牌重试"}}
 	}
 	return doHandoff(Intent{Question: "提交结果不明"}, Principal{Name: cur.Owner, Role: "customer", Orders: []string{cur.ID}}, sess, "submit_unknown")
+}
+
+func knownProducts() []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, d := range Docs {
+		if d.Product != "" && !seen[d.Product] {
+			seen[d.Product] = true
+			out = append(out, d.Product)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+func productKnown(p string) bool {
+	for _, name := range knownProducts() {
+		if name == p {
+			return true
+		}
+	}
+	return false
+}
+
+func versionsFor(product string) []string {
+	var out []string
+	for _, d := range Docs {
+		if d.Product == product && d.Version != "" {
+			out = appendUnique(out, d.Version)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// citedScopeConflict 报告引用是否跨越了不同产品或不同版本。
+func citedScopeConflict(claims []Claim) bool {
+	products, versions := map[string]bool{}, map[string]bool{}
+	for _, c := range claims {
+		_, doc, ok := FactByID(c.Fact)
+		if !ok {
+			continue
+		}
+		if doc.Product != "" {
+			products[doc.Product] = true
+		}
+		if doc.Version != "" {
+			versions[doc.Version] = true
+		}
+	}
+	return len(products) > 1 || len(versions) > 1
+}
+
+// knowledgeFromHits 在已经给定的检索集上做引用校验，供测试覆盖“异源事实不得同答”。
+func knowledgeFromHits(in Intent, hits []Doc) Answer {
+	ids := make([]string, 0, len(hits))
+	allowed := map[string]Fact{}
+	for _, d := range hits {
+		ids = append(ids, d.ID)
+		for _, f := range d.Facts {
+			allowed[f.ID] = f
+		}
+	}
+	if len(in.Claims) == 0 {
+		if len(allowed) == 0 {
+			return Answer{Outcome: "insufficient", Kind: "knowledge", Retrieved: ids,
+				Notes: []string{"没有找到适用依据，不能据此给出确定的政策结论"}}
+		}
+		return Answer{Outcome: "insufficient", Kind: "knowledge", Retrieved: ids,
+			Notes: []string{"已检索到材料，但回答没有引用适用事实"}}
+	}
+	if citedScopeConflict(in.Claims) {
+		return Answer{Outcome: "invalid", Kind: "knowledge", Reason: ErrBadClaim.Error() + ": conflicting_scope", Retrieved: ids}
+	}
+	var texts, sources, factIDs []string
+	seenSrc := map[string]bool{}
+	for _, c := range in.Claims {
+		f, ok := allowed[c.Fact]
+		if !ok {
+			return Answer{Outcome: "invalid", Kind: "knowledge", Reason: ErrBadClaim.Error() + ": " + c.Fact, Retrieved: ids}
+		}
+		factIDs = append(factIDs, f.ID)
+		texts = append(texts, f.Text)
+		_, doc, _ := FactByID(f.ID)
+		if !seenSrc[doc.ID] {
+			sources = append(sources, doc.Title+"（"+doc.ID+"）")
+			seenSrc[doc.ID] = true
+		}
+	}
+	return Answer{Outcome: "answered", Kind: "knowledge", Text: strings.Join(texts, "。") + "。",
+		Sources: sources, Facts: factIDs, Retrieved: ids}
 }

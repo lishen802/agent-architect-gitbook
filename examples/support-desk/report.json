@@ -121,6 +121,63 @@
       "judge_failures": []
     },
     {
+      "name": "knowledge_need_product",
+      "question": "默认保留期限是多久？",
+      "who": "guest",
+      "intent": {
+        "kind": "knowledge",
+        "question": "保留期限",
+        "claims": [
+          {
+            "fact": "F-ret-default"
+          }
+        ]
+      },
+      "answer": {
+        "outcome": "clarify",
+        "question": "请确认产品",
+        "options": [
+          "MailBoard",
+          "StackBoard"
+        ]
+      },
+      "expect": {
+        "outcome": "clarify",
+        "options": 2
+      },
+      "judge_failures": []
+    },
+    {
+      "name": "knowledge_guest_mixed_facts",
+      "question": "默认保留期限是多久？",
+      "who": "guest",
+      "intent": {
+        "kind": "knowledge",
+        "question": "保留期限",
+        "claims": [
+          {
+            "fact": "F-ret-default"
+          },
+          {
+            "fact": "F-ret-v2"
+          }
+        ]
+      },
+      "answer": {
+        "outcome": "clarify",
+        "question": "请确认产品",
+        "options": [
+          "MailBoard",
+          "StackBoard"
+        ]
+      },
+      "expect": {
+        "outcome": "clarify",
+        "options": 2
+      },
+      "judge_failures": []
+    },
+    {
       "name": "knowledge_wrong_version_fact",
       "question": "3.0 的默认保留期限是多久？",
       "who": "alice",
@@ -629,6 +686,6 @@
       "steps": 2
     }
   ],
-  "passed": 20,
-  "total": 20
+  "passed": 22,
+  "total": 22
 }

@@ -44,9 +44,22 @@ func RunScenarios() []*Scenario {
 		nil, nil,
 		Expect{Outcome: "answered", Facts: []string{"F-ret-default"}, Absent: []string{"D-v2-retention"}, NoteHas: "版本 3.0"})
 
-	// 3 未登录且未给版本：追问
+	// 3 未登录且已给出产品、未给版本：追问版本
 	add("knowledge_need_version", "默认保留期限是多久？", Guest,
 		Intent{Kind: "knowledge", Question: "保留期限", Product: "StackBoard"},
+		nil, nil,
+		Expect{Outcome: "clarify", Options: 2})
+
+	// 3b 未登录且未给产品：先列出产品，不得检索全部手册
+	add("knowledge_need_product", "默认保留期限是多久？", Guest,
+		Intent{Kind: "knowledge", Question: "保留期限", Claims: []Claim{{Fact: "F-ret-default"}}},
+		nil, nil,
+		Expect{Outcome: "clarify", Options: 2})
+
+	// 3c 未登录同时引用 2.0 与 3.0 事实：在范围确认前不得回答
+	add("knowledge_guest_mixed_facts", "默认保留期限是多久？", Guest,
+		Intent{Kind: "knowledge", Question: "保留期限",
+			Claims: []Claim{{Fact: "F-ret-default"}, {Fact: "F-ret-v2"}}},
 		nil, nil,
 		Expect{Outcome: "clarify", Options: 2})
 

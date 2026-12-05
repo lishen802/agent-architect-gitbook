@@ -318,3 +318,56 @@ func TestAlreadySubmittedEvenIfPlanReverted(t *testing.T) {
 		t.Fatal("second submit must not apply")
 	}
 }
+
+func TestGuestNeedsProductWhenUnscoped(t *testing.T) {
+	a := Ask(Intent{Kind: "knowledge", Question: "保留期限", Claims: []Claim{{Fact: "F-ret-default"}}}, Guest, &Session{}, NewStore())
+	if a.Outcome != "clarify" {
+		t.Fatalf("unscoped guest must clarify, got %+v", a)
+	}
+	if len(a.Options) < 2 {
+		t.Fatalf("product options: %v", a.Options)
+	}
+}
+
+func TestGuestWithOnlyVersionStillNeedsProduct(t *testing.T) {
+	a := Ask(Intent{Kind: "knowledge", Question: "保留期限", Version: "3.0", Claims: []Claim{{Fact: "F-ret-default"}}}, Guest, &Session{}, NewStore())
+	if a.Outcome != "clarify" {
+		t.Fatalf("version without product must still clarify product, got %+v", a)
+	}
+}
+
+func TestEmployeeUnscopedMissesVersionedManuals(t *testing.T) {
+	a := Ask(Intent{Kind: "knowledge", Question: "保留期限", Claims: []Claim{{Fact: "F-ret-default"}}}, Yuan, &Session{}, NewStore())
+	if a.Outcome == "answered" {
+		t.Fatalf("employee without a product must not answer from versioned manuals: %+v", a)
+	}
+	hits := Retrieve("保留期限", Yuan, "", "")
+	for _, d := range hits {
+		if d.Product != "" {
+			t.Fatalf("unscoped retrieve returned product-scoped %s", d.ID)
+		}
+	}
+}
+
+func TestConflictingVersionFactsRejected(t *testing.T) {
+	var hits []Doc
+	for _, id := range []string{"D-v3-retention", "D-v2-retention", "D-mail-retention"} {
+		for _, d := range Docs {
+			if d.ID == id {
+				hits = append(hits, d)
+			}
+		}
+	}
+	mixed := knowledgeFromHits(Intent{Kind: "knowledge", Claims: []Claim{{Fact: "F-ret-default"}, {Fact: "F-ret-v2"}}}, hits)
+	if mixed.Outcome != "invalid" {
+		t.Fatalf("mixed 2.0 and 3.0 facts must not be answered: %+v", mixed)
+	}
+	cross := knowledgeFromHits(Intent{Kind: "knowledge", Claims: []Claim{{Fact: "F-ret-default"}, {Fact: "F-mail-ret"}}}, hits)
+	if cross.Outcome != "invalid" {
+		t.Fatalf("facts from different products must not be answered: %+v", cross)
+	}
+	ok := knowledgeFromHits(Intent{Kind: "knowledge", Claims: []Claim{{Fact: "F-ret-default"}, {Fact: "F-ret-options"}}}, hits)
+	if ok.Outcome != "answered" {
+		t.Fatalf("same-version facts should pass: %+v", ok)
+	}
+}

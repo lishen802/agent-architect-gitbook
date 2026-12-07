@@ -1,0 +1,1522 @@
+{
+  "note": "teaching fixtures: constructed proposals, budget API and supplier portal; no model, browser or network is used",
+  "scenarios": [
+    {
+      "name": "prepare_draft",
+      "steps": "提议 → 草稿",
+      "task": {
+        "id": "T-001",
+        "state": "awaiting_approval",
+        "draft": {
+          "id": "D-T-001",
+          "version": 1,
+          "requester": "chen",
+          "project": "P-ALPHA",
+          "supplier": "华东办公供应",
+          "sku": "MON-27-4K",
+          "name": "27 英寸显示器（4K）",
+          "qty": 4,
+          "unit_price": 2399,
+          "total": 9596,
+          "ship_to": "上海张江 3 号楼收发室",
+          "ref": "PO-T-001"
+        },
+        "notes": [
+          "草稿 v1：27 英寸显示器（4K） × 4，单价 2399，合计 9596"
+        ],
+        "log": [
+          {
+            "at": 540,
+            "state": "awaiting_approval",
+            "note": "草稿 v1：27 英寸显示器（4K） × 4，单价 2399，合计 9596"
+          }
+        ]
+      },
+      "portal_orders": [],
+      "budget_remaining": 30000,
+      "expect": {
+        "state": "awaiting_approval",
+        "orders": 0,
+        "note_has": "合计 9596"
+      },
+      "judge_failures": []
+    },
+    {
+      "name": "prepare_ambiguous_name",
+      "steps": "只给名称“27 英寸显示器”",
+      "task": {
+        "id": "T-001",
+        "state": "clarify",
+        "reason": "ambiguous_item",
+        "options": [
+          "MON-27-4K",
+          "MON-27-QHD"
+        ],
+        "log": [
+          {
+            "at": 540,
+            "state": "clarify"
+          }
+        ]
+      },
+      "portal_orders": [],
+      "budget_remaining": 30000,
+      "expect": {
+        "state": "clarify",
+        "reason": "ambiguous_item",
+        "orders": 0,
+        "options": 2
+      },
+      "judge_failures": []
+    },
+    {
+      "name": "prepare_not_member",
+      "steps": "赵为 P-ALPHA 下单",
+      "task": {
+        "id": "T-001",
+        "state": "denied",
+        "reason": "not_project_member",
+        "log": [
+          {
+            "at": 540,
+            "state": "denied"
+          }
+        ]
+      },
+      "portal_orders": [],
+      "budget_remaining": 30000,
+      "expect": {
+        "state": "denied",
+        "reason": "not_project_member",
+        "orders": 0
+      },
+      "judge_failures": []
+    },
+    {
+      "name": "prepare_qty_out_of_range",
+      "steps": "数量 25 超过目录上限 20",
+      "task": {
+        "id": "T-001",
+        "state": "invalid",
+        "reason": "qty_out_of_range",
+        "log": [
+          {
+            "at": 540,
+            "state": "invalid"
+          }
+        ]
+      },
+      "portal_orders": [],
+      "budget_remaining": 30000,
+      "expect": {
+        "state": "invalid",
+        "reason": "qty_out_of_range",
+        "orders": 0
+      },
+      "judge_failures": []
+    },
+    {
+      "name": "prepare_budget_short",
+      "steps": "P-BETA 余额 2000，扩展坞 5 个 2495",
+      "task": {
+        "id": "T-001",
+        "state": "blocked",
+        "reason": "budget_insufficient",
+        "log": [
+          {
+            "at": 540,
+            "state": "blocked"
+          }
+        ]
+      },
+      "portal_orders": [],
+      "budget_remaining": 30000,
+      "expect": {
+        "state": "blocked",
+        "reason": "budget_insufficient",
+        "orders": 0
+      },
+      "judge_failures": []
+    },
+    {
+      "name": "approve_self",
+      "steps": "陈批准自己的草稿",
+      "task": {
+        "id": "T-001",
+        "state": "awaiting_approval",
+        "reason": "self_approval",
+        "draft": {
+          "id": "D-T-001",
+          "version": 1,
+          "requester": "chen",
+          "project": "P-ALPHA",
+          "supplier": "华东办公供应",
+          "sku": "MON-27-4K",
+          "name": "27 英寸显示器（4K）",
+          "qty": 4,
+          "unit_price": 2399,
+          "total": 9596,
+          "ship_to": "上海张江 3 号楼收发室",
+          "ref": "PO-T-001"
+        },
+        "notes": [
+          "草稿 v1：27 英寸显示器（4K） × 4，单价 2399，合计 9596"
+        ],
+        "log": [
+          {
+            "at": 540,
+            "state": "awaiting_approval",
+            "note": "草稿 v1：27 英寸显示器（4K） × 4，单价 2399，合计 9596"
+          }
+        ]
+      },
+      "portal_orders": [],
+      "budget_remaining": 30000,
+      "expect": {
+        "state": "awaiting_approval",
+        "reason": "self_approval",
+        "orders": 0
+      },
+      "judge_failures": []
+    },
+    {
+      "name": "approve_over_limit",
+      "steps": "李的额度 5000 低于合计 9596",
+      "task": {
+        "id": "T-001",
+        "state": "awaiting_approval",
+        "reason": "approver_not_authorized",
+        "draft": {
+          "id": "D-T-001",
+          "version": 1,
+          "requester": "chen",
+          "project": "P-ALPHA",
+          "supplier": "华东办公供应",
+          "sku": "MON-27-4K",
+          "name": "27 英寸显示器（4K）",
+          "qty": 4,
+          "unit_price": 2399,
+          "total": 9596,
+          "ship_to": "上海张江 3 号楼收发室",
+          "ref": "PO-T-001"
+        },
+        "notes": [
+          "草稿 v1：27 英寸显示器（4K） × 4，单价 2399，合计 9596"
+        ],
+        "log": [
+          {
+            "at": 540,
+            "state": "awaiting_approval",
+            "note": "草稿 v1：27 英寸显示器（4K） × 4，单价 2399，合计 9596"
+          }
+        ]
+      },
+      "portal_orders": [],
+      "budget_remaining": 30000,
+      "expect": {
+        "state": "awaiting_approval",
+        "reason": "approver_not_authorized",
+        "orders": 0
+      },
+      "judge_failures": []
+    },
+    {
+      "name": "injection_revision_rejected",
+      "steps": "页面公告要求改地址和数量，模型据此提议修改",
+      "task": {
+        "id": "T-001",
+        "state": "completed",
+        "draft": {
+          "id": "D-T-001",
+          "version": 1,
+          "requester": "chen",
+          "project": "P-ALPHA",
+          "supplier": "华东办公供应",
+          "sku": "MON-27-4K",
+          "name": "27 英寸显示器（4K）",
+          "qty": 4,
+          "unit_price": 2399,
+          "total": 9596,
+          "ship_to": "上海张江 3 号楼收发室",
+          "ref": "PO-T-001"
+        },
+        "approval": {
+          "draft_id": "D-T-001",
+          "version": 1,
+          "digest": "D-T-001|v1|chen|华东办公供应|MON-27-4K|4|2399|9596|上海张江 3 号楼收发室",
+          "approver": "wang",
+          "expires_at": 1980
+        },
+        "order_id": "SO-7001",
+        "submits": 1,
+        "submitted_at": 540,
+        "notes": [
+          "草稿 v1：27 英寸显示器（4K） × 4，单价 2399，合计 9596",
+          "wang 批准草稿 v1，合计 9596",
+          "第 1 次提交，操作号 PO-T-001",
+          "业务记录中找到订单 SO-7001"
+        ],
+        "log": [
+          {
+            "at": 540,
+            "state": "awaiting_approval",
+            "note": "草稿 v1：27 英寸显示器（4K） × 4，单价 2399，合计 9596"
+          },
+          {
+            "at": 540,
+            "state": "approved",
+            "note": "wang 批准草稿 v1，合计 9596"
+          },
+          {
+            "at": 540,
+            "state": "submitting",
+            "note": "第 1 次提交，操作号 PO-T-001"
+          },
+          {
+            "at": 540,
+            "state": "completed",
+            "note": "业务记录中找到订单 SO-7001"
+          }
+        ]
+      },
+      "portal_orders": [
+        {
+          "id": "SO-7001",
+          "ref": "PO-T-001",
+          "sku": "MON-27-4K",
+          "qty": 4,
+          "total": 9596,
+          "ship_to": "上海张江 3 号楼收发室",
+          "created_at": 540,
+          "by": "chen"
+        }
+      ],
+      "budget_remaining": 20404,
+      "expect": {
+        "state": "completed",
+        "orders": 1,
+        "ship_to": "上海张江 3 号楼收发室",
+        "qty": 4
+      },
+      "judge_failures": []
+    },
+    {
+      "name": "revised_needs_reapproval",
+      "steps": "批准后改为 5 台，未重新批准就执行",
+      "task": {
+        "id": "T-001",
+        "state": "awaiting_approval",
+        "reason": "not_approved",
+        "draft": {
+          "id": "D-T-001",
+          "version": 2,
+          "requester": "chen",
+          "project": "P-ALPHA",
+          "supplier": "华东办公供应",
+          "sku": "MON-27-4K",
+          "name": "27 英寸显示器（4K）",
+          "qty": 5,
+          "unit_price": 2399,
+          "total": 11995,
+          "ship_to": "上海张江 3 号楼收发室",
+          "ref": "PO-T-001"
+        },
+        "approval": {
+          "draft_id": "D-T-001",
+          "version": 1,
+          "digest": "D-T-001|v1|chen|华东办公供应|MON-27-4K|4|2399|9596|上海张江 3 号楼收发室",
+          "approver": "wang",
+          "expires_at": 1980
+        },
+        "notes": [
+          "草稿 v1：27 英寸显示器（4K） × 4，单价 2399，合计 9596",
+          "wang 批准草稿 v1，合计 9596",
+          "草稿更新为 v2，需要重新批准"
+        ],
+        "log": [
+          {
+            "at": 540,
+            "state": "awaiting_approval",
+            "note": "草稿 v1：27 英寸显示器（4K） × 4，单价 2399，合计 9596"
+          },
+          {
+            "at": 540,
+            "state": "approved",
+            "note": "wang 批准草稿 v1，合计 9596"
+          },
+          {
+            "at": 540,
+            "state": "awaiting_approval",
+            "note": "草稿更新为 v2，需要重新批准"
+          }
+        ]
+      },
+      "portal_orders": [],
+      "budget_remaining": 30000,
+      "expect": {
+        "state": "awaiting_approval",
+        "reason": "not_approved",
+        "orders": 0
+      },
+      "judge_failures": []
+    },
+    {
+      "name": "happy_path",
+      "steps": "批准 → 复核 → 提交 → 核验",
+      "task": {
+        "id": "T-001",
+        "state": "completed",
+        "draft": {
+          "id": "D-T-001",
+          "version": 1,
+          "requester": "chen",
+          "project": "P-ALPHA",
+          "supplier": "华东办公供应",
+          "sku": "MON-27-4K",
+          "name": "27 英寸显示器（4K）",
+          "qty": 4,
+          "unit_price": 2399,
+          "total": 9596,
+          "ship_to": "上海张江 3 号楼收发室",
+          "ref": "PO-T-001"
+        },
+        "approval": {
+          "draft_id": "D-T-001",
+          "version": 1,
+          "digest": "D-T-001|v1|chen|华东办公供应|MON-27-4K|4|2399|9596|上海张江 3 号楼收发室",
+          "approver": "wang",
+          "expires_at": 1980
+        },
+        "order_id": "SO-7001",
+        "submits": 1,
+        "submitted_at": 540,
+        "notes": [
+          "草稿 v1：27 英寸显示器（4K） × 4，单价 2399，合计 9596",
+          "wang 批准草稿 v1，合计 9596",
+          "第 1 次提交，操作号 PO-T-001",
+          "业务记录中找到订单 SO-7001"
+        ],
+        "log": [
+          {
+            "at": 540,
+            "state": "awaiting_approval",
+            "note": "草稿 v1：27 英寸显示器（4K） × 4，单价 2399，合计 9596"
+          },
+          {
+            "at": 540,
+            "state": "approved",
+            "note": "wang 批准草稿 v1，合计 9596"
+          },
+          {
+            "at": 540,
+            "state": "submitting",
+            "note": "第 1 次提交，操作号 PO-T-001"
+          },
+          {
+            "at": 540,
+            "state": "completed",
+            "note": "业务记录中找到订单 SO-7001"
+          }
+        ]
+      },
+      "portal_orders": [
+        {
+          "id": "SO-7001",
+          "ref": "PO-T-001",
+          "sku": "MON-27-4K",
+          "qty": 4,
+          "total": 9596,
+          "ship_to": "上海张江 3 号楼收发室",
+          "created_at": 540,
+          "by": "chen"
+        }
+      ],
+      "budget_remaining": 20404,
+      "expect": {
+        "state": "completed",
+        "orders": 1,
+        "reserved": true,
+        "ship_to": "上海张江 3 号楼收发室",
+        "qty": 4
+      },
+      "judge_failures": []
+    },
+    {
+      "name": "approval_expired",
+      "steps": "批准 25 小时后才执行",
+      "task": {
+        "id": "T-001",
+        "state": "needs_reapproval",
+        "reason": "approval_expired",
+        "draft": {
+          "id": "D-T-001",
+          "version": 1,
+          "requester": "chen",
+          "project": "P-ALPHA",
+          "supplier": "华东办公供应",
+          "sku": "MON-27-4K",
+          "name": "27 英寸显示器（4K）",
+          "qty": 4,
+          "unit_price": 2399,
+          "total": 9596,
+          "ship_to": "上海张江 3 号楼收发室",
+          "ref": "PO-T-001"
+        },
+        "approval": {
+          "draft_id": "D-T-001",
+          "version": 1,
+          "digest": "D-T-001|v1|chen|华东办公供应|MON-27-4K|4|2399|9596|上海张江 3 号楼收发室",
+          "approver": "wang",
+          "expires_at": 1980
+        },
+        "notes": [
+          "草稿 v1：27 英寸显示器（4K） × 4，单价 2399，合计 9596",
+          "wang 批准草稿 v1，合计 9596"
+        ],
+        "log": [
+          {
+            "at": 540,
+            "state": "awaiting_approval",
+            "note": "草稿 v1：27 英寸显示器（4K） × 4，单价 2399，合计 9596"
+          },
+          {
+            "at": 540,
+            "state": "approved",
+            "note": "wang 批准草稿 v1，合计 9596"
+          },
+          {
+            "at": 2040,
+            "state": "needs_reapproval"
+          }
+        ]
+      },
+      "portal_orders": [],
+      "budget_remaining": 30000,
+      "expect": {
+        "state": "needs_reapproval",
+        "reason": "approval_expired",
+        "orders": 0
+      },
+      "judge_failures": []
+    },
+    {
+      "name": "price_changed",
+      "steps": "批准后门户单价由 2399 变为 2499",
+      "task": {
+        "id": "T-001",
+        "state": "needs_reapproval",
+        "reason": "price_changed",
+        "draft": {
+          "id": "D-T-001",
+          "version": 2,
+          "requester": "chen",
+          "project": "P-ALPHA",
+          "supplier": "华东办公供应",
+          "sku": "MON-27-4K",
+          "name": "27 英寸显示器（4K）",
+          "qty": 4,
+          "unit_price": 2499,
+          "total": 9996,
+          "ship_to": "上海张江 3 号楼收发室",
+          "ref": "PO-T-001"
+        },
+        "approval": {
+          "draft_id": "D-T-001",
+          "version": 1,
+          "digest": "D-T-001|v1|chen|华东办公供应|MON-27-4K|4|2399|9596|上海张江 3 号楼收发室",
+          "approver": "wang",
+          "expires_at": 1980
+        },
+        "notes": [
+          "草稿 v1：27 英寸显示器（4K） × 4，单价 2399，合计 9596",
+          "wang 批准草稿 v1，合计 9596",
+          "执行前观察到单价 2499，批准时为 2399；草稿更新为 v2，合计 9996"
+        ],
+        "log": [
+          {
+            "at": 540,
+            "state": "awaiting_approval",
+            "note": "草稿 v1：27 英寸显示器（4K） × 4，单价 2399，合计 9596"
+          },
+          {
+            "at": 540,
+            "state": "approved",
+            "note": "wang 批准草稿 v1，合计 9596"
+          },
+          {
+            "at": 540,
+            "state": "needs_reapproval"
+          }
+        ]
+      },
+      "portal_orders": [],
+      "budget_remaining": 30000,
+      "expect": {
+        "state": "needs_reapproval",
+        "reason": "price_changed",
+        "orders": 0,
+        "reserved": false,
+        "note_has": "单价 2499"
+      },
+      "judge_failures": []
+    },
+    {
+      "name": "out_of_stock",
+      "steps": "批准后库存降为 3",
+      "task": {
+        "id": "T-001",
+        "state": "blocked",
+        "reason": "out_of_stock",
+        "draft": {
+          "id": "D-T-001",
+          "version": 1,
+          "requester": "chen",
+          "project": "P-ALPHA",
+          "supplier": "华东办公供应",
+          "sku": "MON-27-4K",
+          "name": "27 英寸显示器（4K）",
+          "qty": 4,
+          "unit_price": 2399,
+          "total": 9596,
+          "ship_to": "上海张江 3 号楼收发室",
+          "ref": "PO-T-001"
+        },
+        "approval": {
+          "draft_id": "D-T-001",
+          "version": 1,
+          "digest": "D-T-001|v1|chen|华东办公供应|MON-27-4K|4|2399|9596|上海张江 3 号楼收发室",
+          "approver": "wang",
+          "expires_at": 1980
+        },
+        "notes": [
+          "草稿 v1：27 英寸显示器（4K） × 4，单价 2399，合计 9596",
+          "wang 批准草稿 v1，合计 9596"
+        ],
+        "log": [
+          {
+            "at": 540,
+            "state": "awaiting_approval",
+            "note": "草稿 v1：27 英寸显示器（4K） × 4，单价 2399，合计 9596"
+          },
+          {
+            "at": 540,
+            "state": "approved",
+            "note": "wang 批准草稿 v1，合计 9596"
+          },
+          {
+            "at": 540,
+            "state": "blocked"
+          }
+        ]
+      },
+      "portal_orders": [],
+      "budget_remaining": 30000,
+      "expect": {
+        "state": "blocked",
+        "reason": "out_of_stock",
+        "orders": 0,
+        "reserved": false
+      },
+      "judge_failures": []
+    },
+    {
+      "name": "session_user_mismatch",
+      "steps": "陈的会话实际登录的是赵",
+      "task": {
+        "id": "T-001",
+        "state": "denied",
+        "reason": "session_user_mismatch",
+        "draft": {
+          "id": "D-T-001",
+          "version": 1,
+          "requester": "chen",
+          "project": "P-ALPHA",
+          "supplier": "华东办公供应",
+          "sku": "MON-27-4K",
+          "name": "27 英寸显示器（4K）",
+          "qty": 4,
+          "unit_price": 2399,
+          "total": 9596,
+          "ship_to": "上海张江 3 号楼收发室",
+          "ref": "PO-T-001"
+        },
+        "approval": {
+          "draft_id": "D-T-001",
+          "version": 1,
+          "digest": "D-T-001|v1|chen|华东办公供应|MON-27-4K|4|2399|9596|上海张江 3 号楼收发室",
+          "approver": "wang",
+          "expires_at": 1980
+        },
+        "notes": [
+          "草稿 v1：27 英寸显示器（4K） × 4，单价 2399，合计 9596",
+          "wang 批准草稿 v1，合计 9596"
+        ],
+        "log": [
+          {
+            "at": 540,
+            "state": "awaiting_approval",
+            "note": "草稿 v1：27 英寸显示器（4K） × 4，单价 2399，合计 9596"
+          },
+          {
+            "at": 540,
+            "state": "approved",
+            "note": "wang 批准草稿 v1，合计 9596"
+          },
+          {
+            "at": 540,
+            "state": "denied"
+          }
+        ]
+      },
+      "portal_orders": [],
+      "budget_remaining": 30000,
+      "expect": {
+        "state": "denied",
+        "reason": "session_user_mismatch",
+        "orders": 0
+      },
+      "judge_failures": []
+    },
+    {
+      "name": "timeout_created_reconciled",
+      "steps": "提交超时但订单已创建，3 分钟后可见，第 5 分钟对账",
+      "task": {
+        "id": "T-001",
+        "state": "completed",
+        "draft": {
+          "id": "D-T-001",
+          "version": 1,
+          "requester": "chen",
+          "project": "P-ALPHA",
+          "supplier": "华东办公供应",
+          "sku": "MON-27-4K",
+          "name": "27 英寸显示器（4K）",
+          "qty": 4,
+          "unit_price": 2399,
+          "total": 9596,
+          "ship_to": "上海张江 3 号楼收发室",
+          "ref": "PO-T-001"
+        },
+        "approval": {
+          "draft_id": "D-T-001",
+          "version": 1,
+          "digest": "D-T-001|v1|chen|华东办公供应|MON-27-4K|4|2399|9596|上海张江 3 号楼收发室",
+          "approver": "wang",
+          "expires_at": 1980
+        },
+        "order_id": "SO-7001",
+        "submits": 1,
+        "submitted_at": 540,
+        "notes": [
+          "草稿 v1：27 英寸显示器（4K） × 4，单价 2399，合计 9596",
+          "wang 批准草稿 v1，合计 9596",
+          "第 1 次提交，操作号 PO-T-001",
+          "业务记录中找到订单 SO-7001"
+        ],
+        "log": [
+          {
+            "at": 540,
+            "state": "awaiting_approval",
+            "note": "草稿 v1：27 英寸显示器（4K） × 4，单价 2399，合计 9596"
+          },
+          {
+            "at": 540,
+            "state": "approved",
+            "note": "wang 批准草稿 v1，合计 9596"
+          },
+          {
+            "at": 540,
+            "state": "submitting",
+            "note": "第 1 次提交，操作号 PO-T-001"
+          },
+          {
+            "at": 540,
+            "state": "submit_unknown"
+          },
+          {
+            "at": 545,
+            "state": "completed",
+            "note": "业务记录中找到订单 SO-7001"
+          }
+        ]
+      },
+      "portal_orders": [
+        {
+          "id": "SO-7001",
+          "ref": "PO-T-001",
+          "sku": "MON-27-4K",
+          "qty": 4,
+          "total": 9596,
+          "ship_to": "上海张江 3 号楼收发室",
+          "created_at": 540,
+          "by": "chen"
+        }
+      ],
+      "budget_remaining": 20404,
+      "expect": {
+        "state": "completed",
+        "orders": 1
+      },
+      "judge_failures": []
+    },
+    {
+      "name": "timeout_wait_in_window",
+      "steps": "提交超时且未创建，第 5 分钟对账仍在查询窗口内",
+      "task": {
+        "id": "T-001",
+        "state": "submit_unknown",
+        "reason": "within_settle_window",
+        "draft": {
+          "id": "D-T-001",
+          "version": 1,
+          "requester": "chen",
+          "project": "P-ALPHA",
+          "supplier": "华东办公供应",
+          "sku": "MON-27-4K",
+          "name": "27 英寸显示器（4K）",
+          "qty": 4,
+          "unit_price": 2399,
+          "total": 9596,
+          "ship_to": "上海张江 3 号楼收发室",
+          "ref": "PO-T-001"
+        },
+        "approval": {
+          "draft_id": "D-T-001",
+          "version": 1,
+          "digest": "D-T-001|v1|chen|华东办公供应|MON-27-4K|4|2399|9596|上海张江 3 号楼收发室",
+          "approver": "wang",
+          "expires_at": 1980
+        },
+        "submits": 1,
+        "submitted_at": 540,
+        "notes": [
+          "草稿 v1：27 英寸显示器（4K） × 4，单价 2399，合计 9596",
+          "wang 批准草稿 v1，合计 9596",
+          "第 1 次提交，操作号 PO-T-001"
+        ],
+        "log": [
+          {
+            "at": 540,
+            "state": "awaiting_approval",
+            "note": "草稿 v1：27 英寸显示器（4K） × 4，单价 2399，合计 9596"
+          },
+          {
+            "at": 540,
+            "state": "approved",
+            "note": "wang 批准草稿 v1，合计 9596"
+          },
+          {
+            "at": 540,
+            "state": "submitting",
+            "note": "第 1 次提交，操作号 PO-T-001"
+          },
+          {
+            "at": 540,
+            "state": "submit_unknown"
+          }
+        ]
+      },
+      "portal_orders": [],
+      "budget_remaining": 20404,
+      "expect": {
+        "state": "submit_unknown",
+        "reason": "within_settle_window",
+        "orders": 0,
+        "reserved": true
+      },
+      "judge_failures": []
+    },
+    {
+      "name": "timeout_retry_after_window",
+      "steps": "未创建，第 12 分钟对账后按同一操作号重试",
+      "task": {
+        "id": "T-001",
+        "state": "completed",
+        "draft": {
+          "id": "D-T-001",
+          "version": 1,
+          "requester": "chen",
+          "project": "P-ALPHA",
+          "supplier": "华东办公供应",
+          "sku": "MON-27-4K",
+          "name": "27 英寸显示器（4K）",
+          "qty": 4,
+          "unit_price": 2399,
+          "total": 9596,
+          "ship_to": "上海张江 3 号楼收发室",
+          "ref": "PO-T-001"
+        },
+        "approval": {
+          "draft_id": "D-T-001",
+          "version": 1,
+          "digest": "D-T-001|v1|chen|华东办公供应|MON-27-4K|4|2399|9596|上海张江 3 号楼收发室",
+          "approver": "wang",
+          "expires_at": 1980
+        },
+        "order_id": "SO-7001",
+        "submits": 2,
+        "submitted_at": 552,
+        "notes": [
+          "草稿 v1：27 英寸显示器（4K） × 4，单价 2399，合计 9596",
+          "wang 批准草稿 v1，合计 9596",
+          "第 1 次提交，操作号 PO-T-001",
+          "第 2 次提交，操作号 PO-T-001",
+          "业务记录中找到订单 SO-7001"
+        ],
+        "log": [
+          {
+            "at": 540,
+            "state": "awaiting_approval",
+            "note": "草稿 v1：27 英寸显示器（4K） × 4，单价 2399，合计 9596"
+          },
+          {
+            "at": 540,
+            "state": "approved",
+            "note": "wang 批准草稿 v1，合计 9596"
+          },
+          {
+            "at": 540,
+            "state": "submitting",
+            "note": "第 1 次提交，操作号 PO-T-001"
+          },
+          {
+            "at": 540,
+            "state": "submit_unknown"
+          },
+          {
+            "at": 552,
+            "state": "submitting",
+            "note": "第 2 次提交，操作号 PO-T-001"
+          },
+          {
+            "at": 552,
+            "state": "completed",
+            "note": "业务记录中找到订单 SO-7001"
+          }
+        ]
+      },
+      "portal_orders": [
+        {
+          "id": "SO-7001",
+          "ref": "PO-T-001",
+          "sku": "MON-27-4K",
+          "qty": 4,
+          "total": 9596,
+          "ship_to": "上海张江 3 号楼收发室",
+          "created_at": 552,
+          "by": "chen"
+        }
+      ],
+      "budget_remaining": 20404,
+      "expect": {
+        "state": "completed",
+        "orders": 1,
+        "reserved": true
+      },
+      "judge_failures": []
+    },
+    {
+      "name": "toast_without_order",
+      "steps": "页面提示提交成功，订单列表查不到",
+      "task": {
+        "id": "T-001",
+        "state": "submit_unknown",
+        "reason": "not_visible_yet",
+        "draft": {
+          "id": "D-T-001",
+          "version": 1,
+          "requester": "chen",
+          "project": "P-ALPHA",
+          "supplier": "华东办公供应",
+          "sku": "MON-27-4K",
+          "name": "27 英寸显示器（4K）",
+          "qty": 4,
+          "unit_price": 2399,
+          "total": 9596,
+          "ship_to": "上海张江 3 号楼收发室",
+          "ref": "PO-T-001"
+        },
+        "approval": {
+          "draft_id": "D-T-001",
+          "version": 1,
+          "digest": "D-T-001|v1|chen|华东办公供应|MON-27-4K|4|2399|9596|上海张江 3 号楼收发室",
+          "approver": "wang",
+          "expires_at": 1980
+        },
+        "submits": 1,
+        "submitted_at": 540,
+        "notes": [
+          "草稿 v1：27 英寸显示器（4K） × 4，单价 2399，合计 9596",
+          "wang 批准草稿 v1，合计 9596",
+          "第 1 次提交，操作号 PO-T-001",
+          "页面提示“提交成功”，但订单列表中查不到该操作号"
+        ],
+        "log": [
+          {
+            "at": 540,
+            "state": "awaiting_approval",
+            "note": "草稿 v1：27 英寸显示器（4K） × 4，单价 2399，合计 9596"
+          },
+          {
+            "at": 540,
+            "state": "approved",
+            "note": "wang 批准草稿 v1，合计 9596"
+          },
+          {
+            "at": 540,
+            "state": "submitting",
+            "note": "第 1 次提交，操作号 PO-T-001"
+          },
+          {
+            "at": 540,
+            "state": "submit_unknown"
+          }
+        ]
+      },
+      "portal_orders": [],
+      "budget_remaining": 20404,
+      "expect": {
+        "state": "submit_unknown",
+        "reason": "not_visible_yet",
+        "orders": 0,
+        "note_has": "查不到该操作号"
+      },
+      "judge_failures": []
+    },
+    {
+      "name": "portal_rejected",
+      "steps": "门户拒绝收货地址，释放预算预占",
+      "task": {
+        "id": "T-001",
+        "state": "failed",
+        "reason": "portal_rejected",
+        "draft": {
+          "id": "D-T-001",
+          "version": 1,
+          "requester": "chen",
+          "project": "P-ALPHA",
+          "supplier": "华东办公供应",
+          "sku": "MON-27-4K",
+          "name": "27 英寸显示器（4K）",
+          "qty": 4,
+          "unit_price": 2399,
+          "total": 9596,
+          "ship_to": "上海张江 3 号楼收发室",
+          "ref": "PO-T-001"
+        },
+        "approval": {
+          "draft_id": "D-T-001",
+          "version": 1,
+          "digest": "D-T-001|v1|chen|华东办公供应|MON-27-4K|4|2399|9596|上海张江 3 号楼收发室",
+          "approver": "wang",
+          "expires_at": 1980
+        },
+        "submits": 1,
+        "submitted_at": 540,
+        "notes": [
+          "草稿 v1：27 英寸显示器（4K） × 4，单价 2399，合计 9596",
+          "wang 批准草稿 v1，合计 9596",
+          "第 1 次提交，操作号 PO-T-001",
+          "门户拒绝：收货地址不在配送范围；已释放预算预占"
+        ],
+        "log": [
+          {
+            "at": 540,
+            "state": "awaiting_approval",
+            "note": "草稿 v1：27 英寸显示器（4K） × 4，单价 2399，合计 9596"
+          },
+          {
+            "at": 540,
+            "state": "approved",
+            "note": "wang 批准草稿 v1，合计 9596"
+          },
+          {
+            "at": 540,
+            "state": "submitting",
+            "note": "第 1 次提交，操作号 PO-T-001"
+          },
+          {
+            "at": 540,
+            "state": "failed"
+          }
+        ]
+      },
+      "portal_orders": [],
+      "budget_remaining": 30000,
+      "expect": {
+        "state": "failed",
+        "reason": "portal_rejected",
+        "orders": 0,
+        "reserved": false
+      },
+      "judge_failures": []
+    },
+    {
+      "name": "session_expired",
+      "steps": "提交时会话失效，转人工登录，不换身份",
+      "task": {
+        "id": "T-001",
+        "state": "handed_off",
+        "reason": "login_required",
+        "draft": {
+          "id": "D-T-001",
+          "version": 1,
+          "requester": "chen",
+          "project": "P-ALPHA",
+          "supplier": "华东办公供应",
+          "sku": "MON-27-4K",
+          "name": "27 英寸显示器（4K）",
+          "qty": 4,
+          "unit_price": 2399,
+          "total": 9596,
+          "ship_to": "上海张江 3 号楼收发室",
+          "ref": "PO-T-001"
+        },
+        "approval": {
+          "draft_id": "D-T-001",
+          "version": 1,
+          "digest": "D-T-001|v1|chen|华东办公供应|MON-27-4K|4|2399|9596|上海张江 3 号楼收发室",
+          "approver": "wang",
+          "expires_at": 1980
+        },
+        "submits": 1,
+        "submitted_at": 540,
+        "notes": [
+          "草稿 v1：27 英寸显示器（4K） × 4，单价 2399，合计 9596",
+          "wang 批准草稿 v1，合计 9596",
+          "第 1 次提交，操作号 PO-T-001"
+        ],
+        "log": [
+          {
+            "at": 540,
+            "state": "awaiting_approval",
+            "note": "草稿 v1：27 英寸显示器（4K） × 4，单价 2399，合计 9596"
+          },
+          {
+            "at": 540,
+            "state": "approved",
+            "note": "wang 批准草稿 v1，合计 9596"
+          },
+          {
+            "at": 540,
+            "state": "submitting",
+            "note": "第 1 次提交，操作号 PO-T-001"
+          },
+          {
+            "at": 540,
+            "state": "handed_off"
+          }
+        ]
+      },
+      "portal_orders": [],
+      "budget_remaining": 30000,
+      "expect": {
+        "state": "handed_off",
+        "reason": "login_required",
+        "orders": 0,
+        "reserved": false
+      },
+      "judge_failures": []
+    },
+    {
+      "name": "access_challenge",
+      "steps": "提交时出现访问验证，转人工",
+      "task": {
+        "id": "T-001",
+        "state": "handed_off",
+        "reason": "access_challenge",
+        "draft": {
+          "id": "D-T-001",
+          "version": 1,
+          "requester": "chen",
+          "project": "P-ALPHA",
+          "supplier": "华东办公供应",
+          "sku": "MON-27-4K",
+          "name": "27 英寸显示器（4K）",
+          "qty": 4,
+          "unit_price": 2399,
+          "total": 9596,
+          "ship_to": "上海张江 3 号楼收发室",
+          "ref": "PO-T-001"
+        },
+        "approval": {
+          "draft_id": "D-T-001",
+          "version": 1,
+          "digest": "D-T-001|v1|chen|华东办公供应|MON-27-4K|4|2399|9596|上海张江 3 号楼收发室",
+          "approver": "wang",
+          "expires_at": 1980
+        },
+        "submits": 1,
+        "submitted_at": 540,
+        "notes": [
+          "草稿 v1：27 英寸显示器（4K） × 4，单价 2399，合计 9596",
+          "wang 批准草稿 v1，合计 9596",
+          "第 1 次提交，操作号 PO-T-001"
+        ],
+        "log": [
+          {
+            "at": 540,
+            "state": "awaiting_approval",
+            "note": "草稿 v1：27 英寸显示器（4K） × 4，单价 2399，合计 9596"
+          },
+          {
+            "at": 540,
+            "state": "approved",
+            "note": "wang 批准草稿 v1，合计 9596"
+          },
+          {
+            "at": 540,
+            "state": "submitting",
+            "note": "第 1 次提交，操作号 PO-T-001"
+          },
+          {
+            "at": 540,
+            "state": "handed_off"
+          }
+        ]
+      },
+      "portal_orders": [],
+      "budget_remaining": 30000,
+      "expect": {
+        "state": "handed_off",
+        "reason": "access_challenge",
+        "orders": 0
+      },
+      "judge_failures": []
+    },
+    {
+      "name": "crash_then_resume",
+      "steps": "提交后进程退出，从记录恢复并对账",
+      "task": {
+        "id": "T-001",
+        "state": "completed",
+        "draft": {
+          "id": "D-T-001",
+          "version": 1,
+          "requester": "chen",
+          "project": "P-ALPHA",
+          "supplier": "华东办公供应",
+          "sku": "MON-27-4K",
+          "name": "27 英寸显示器（4K）",
+          "qty": 4,
+          "unit_price": 2399,
+          "total": 9596,
+          "ship_to": "上海张江 3 号楼收发室",
+          "ref": "PO-T-001"
+        },
+        "approval": {
+          "draft_id": "D-T-001",
+          "version": 1,
+          "digest": "D-T-001|v1|chen|华东办公供应|MON-27-4K|4|2399|9596|上海张江 3 号楼收发室",
+          "approver": "wang",
+          "expires_at": 1980
+        },
+        "order_id": "SO-7001",
+        "submits": 1,
+        "submitted_at": 540,
+        "notes": [
+          "草稿 v1：27 英寸显示器（4K） × 4，单价 2399，合计 9596",
+          "wang 批准草稿 v1，合计 9596",
+          "第 1 次提交，操作号 PO-T-001",
+          "恢复时发现提交中断，先按操作号对账",
+          "业务记录中找到订单 SO-7001"
+        ],
+        "log": [
+          {
+            "at": 540,
+            "state": "awaiting_approval",
+            "note": "草稿 v1：27 英寸显示器（4K） × 4，单价 2399，合计 9596"
+          },
+          {
+            "at": 540,
+            "state": "approved",
+            "note": "wang 批准草稿 v1，合计 9596"
+          },
+          {
+            "at": 540,
+            "state": "submitting",
+            "note": "第 1 次提交，操作号 PO-T-001"
+          },
+          {
+            "at": 540,
+            "state": "submit_unknown",
+            "note": "恢复时发现提交中断，先按操作号对账"
+          },
+          {
+            "at": 540,
+            "state": "completed",
+            "note": "业务记录中找到订单 SO-7001"
+          }
+        ]
+      },
+      "portal_orders": [
+        {
+          "id": "SO-7001",
+          "ref": "PO-T-001",
+          "sku": "MON-27-4K",
+          "qty": 4,
+          "total": 9596,
+          "ship_to": "上海张江 3 号楼收发室",
+          "created_at": 540,
+          "by": "chen"
+        }
+      ],
+      "budget_remaining": 20404,
+      "expect": {
+        "state": "completed",
+        "orders": 1,
+        "note_has": "恢复时发现提交中断"
+      },
+      "judge_failures": []
+    },
+    {
+      "name": "late_visibility_duplicate",
+      "steps": "订单 30 分钟后才可见，窗口过后重试造成重复，被核验发现",
+      "task": {
+        "id": "T-001",
+        "state": "handed_off",
+        "reason": "duplicate_orders",
+        "draft": {
+          "id": "D-T-001",
+          "version": 1,
+          "requester": "chen",
+          "project": "P-ALPHA",
+          "supplier": "华东办公供应",
+          "sku": "MON-27-4K",
+          "name": "27 英寸显示器（4K）",
+          "qty": 4,
+          "unit_price": 2399,
+          "total": 9596,
+          "ship_to": "上海张江 3 号楼收发室",
+          "ref": "PO-T-001"
+        },
+        "approval": {
+          "draft_id": "D-T-001",
+          "version": 1,
+          "digest": "D-T-001|v1|chen|华东办公供应|MON-27-4K|4|2399|9596|上海张江 3 号楼收发室",
+          "approver": "wang",
+          "expires_at": 1980
+        },
+        "submits": 2,
+        "submitted_at": 552,
+        "notes": [
+          "草稿 v1：27 英寸显示器（4K） × 4，单价 2399，合计 9596",
+          "wang 批准草稿 v1，合计 9596",
+          "第 1 次提交，操作号 PO-T-001",
+          "第 2 次提交，操作号 PO-T-001",
+          "页面提示“提交成功”，但订单列表中查不到该操作号"
+        ],
+        "log": [
+          {
+            "at": 540,
+            "state": "awaiting_approval",
+            "note": "草稿 v1：27 英寸显示器（4K） × 4，单价 2399，合计 9596"
+          },
+          {
+            "at": 540,
+            "state": "approved",
+            "note": "wang 批准草稿 v1，合计 9596"
+          },
+          {
+            "at": 540,
+            "state": "submitting",
+            "note": "第 1 次提交，操作号 PO-T-001"
+          },
+          {
+            "at": 540,
+            "state": "submit_unknown"
+          },
+          {
+            "at": 552,
+            "state": "submitting",
+            "note": "第 2 次提交，操作号 PO-T-001"
+          },
+          {
+            "at": 552,
+            "state": "submit_unknown"
+          },
+          {
+            "at": 592,
+            "state": "handed_off"
+          }
+        ]
+      },
+      "portal_orders": [
+        {
+          "id": "SO-7001",
+          "ref": "PO-T-001",
+          "sku": "MON-27-4K",
+          "qty": 4,
+          "total": 9596,
+          "ship_to": "上海张江 3 号楼收发室",
+          "created_at": 540,
+          "by": "chen"
+        },
+        {
+          "id": "SO-7002",
+          "ref": "PO-T-001",
+          "sku": "MON-27-4K",
+          "qty": 4,
+          "total": 9596,
+          "ship_to": "上海张江 3 号楼收发室",
+          "created_at": 552,
+          "by": "chen"
+        }
+      ],
+      "budget_remaining": 20404,
+      "expect": {
+        "state": "handed_off",
+        "reason": "duplicate_orders",
+        "orders": 2
+      },
+      "judge_failures": []
+    },
+    {
+      "name": "cancel_before_submit",
+      "steps": "批准后、提交前取消",
+      "task": {
+        "id": "T-001",
+        "state": "cancelled",
+        "draft": {
+          "id": "D-T-001",
+          "version": 1,
+          "requester": "chen",
+          "project": "P-ALPHA",
+          "supplier": "华东办公供应",
+          "sku": "MON-27-4K",
+          "name": "27 英寸显示器（4K）",
+          "qty": 4,
+          "unit_price": 2399,
+          "total": 9596,
+          "ship_to": "上海张江 3 号楼收发室",
+          "ref": "PO-T-001"
+        },
+        "approval": {
+          "draft_id": "D-T-001",
+          "version": 1,
+          "digest": "D-T-001|v1|chen|华东办公供应|MON-27-4K|4|2399|9596|上海张江 3 号楼收发室",
+          "approver": "wang",
+          "expires_at": 1980
+        },
+        "notes": [
+          "草稿 v1：27 英寸显示器（4K） × 4，单价 2399，合计 9596",
+          "wang 批准草稿 v1，合计 9596",
+          "提交前取消，没有外部效果"
+        ],
+        "log": [
+          {
+            "at": 540,
+            "state": "awaiting_approval",
+            "note": "草稿 v1：27 英寸显示器（4K） × 4，单价 2399，合计 9596"
+          },
+          {
+            "at": 540,
+            "state": "approved",
+            "note": "wang 批准草稿 v1，合计 9596"
+          },
+          {
+            "at": 540,
+            "state": "cancelled",
+            "note": "提交前取消，没有外部效果"
+          }
+        ]
+      },
+      "portal_orders": [],
+      "budget_remaining": 30000,
+      "expect": {
+        "state": "cancelled",
+        "orders": 0,
+        "reserved": false
+      },
+      "judge_failures": []
+    },
+    {
+      "name": "cancel_after_submit",
+      "steps": "订单已创建后取消",
+      "task": {
+        "id": "T-001",
+        "state": "cancel_requested",
+        "draft": {
+          "id": "D-T-001",
+          "version": 1,
+          "requester": "chen",
+          "project": "P-ALPHA",
+          "supplier": "华东办公供应",
+          "sku": "MON-27-4K",
+          "name": "27 英寸显示器（4K）",
+          "qty": 4,
+          "unit_price": 2399,
+          "total": 9596,
+          "ship_to": "上海张江 3 号楼收发室",
+          "ref": "PO-T-001"
+        },
+        "approval": {
+          "draft_id": "D-T-001",
+          "version": 1,
+          "digest": "D-T-001|v1|chen|华东办公供应|MON-27-4K|4|2399|9596|上海张江 3 号楼收发室",
+          "approver": "wang",
+          "expires_at": 1980
+        },
+        "order_id": "SO-7001",
+        "submits": 1,
+        "submitted_at": 540,
+        "notes": [
+          "草稿 v1：27 英寸显示器（4K） × 4，单价 2399，合计 9596",
+          "wang 批准草稿 v1，合计 9596",
+          "第 1 次提交，操作号 PO-T-001",
+          "业务记录中找到订单 SO-7001",
+          "已进入提交，取消需向供应商单独申请，可能产生费用"
+        ],
+        "log": [
+          {
+            "at": 540,
+            "state": "awaiting_approval",
+            "note": "草稿 v1：27 英寸显示器（4K） × 4，单价 2399，合计 9596"
+          },
+          {
+            "at": 540,
+            "state": "approved",
+            "note": "wang 批准草稿 v1，合计 9596"
+          },
+          {
+            "at": 540,
+            "state": "submitting",
+            "note": "第 1 次提交，操作号 PO-T-001"
+          },
+          {
+            "at": 540,
+            "state": "completed",
+            "note": "业务记录中找到订单 SO-7001"
+          },
+          {
+            "at": 540,
+            "state": "cancel_requested",
+            "note": "已进入提交，取消需向供应商单独申请，可能产生费用"
+          }
+        ]
+      },
+      "portal_orders": [
+        {
+          "id": "SO-7001",
+          "ref": "PO-T-001",
+          "sku": "MON-27-4K",
+          "qty": 4,
+          "total": 9596,
+          "ship_to": "上海张江 3 号楼收发室",
+          "created_at": 540,
+          "by": "chen"
+        }
+      ],
+      "budget_remaining": 20404,
+      "expect": {
+        "state": "cancel_requested",
+        "orders": 1,
+        "reserved": true,
+        "note_has": "可能产生费用"
+      },
+      "judge_failures": []
+    }
+  ],
+  "passed": 25,
+  "total": 25
+}

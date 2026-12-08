@@ -67,8 +67,8 @@
 <text x="500.0" y="662.7" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="17" font-weight="normal" fill="#475569" text-anchor="middle">复核包可以作为材料提供给他们，抽取结果不代替他们的结论。</text>
 <rect x="36" y="710" width="928" height="110" rx="12" fill="#eaf2ff" stroke="#60a5fa" stroke-width="1.5" stroke-dasharray="7 5" filter="url(#sh)"/>
 <text x="500.0" y="743.1" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="19" font-weight="600" fill="#1e293b" text-anchor="middle">第二阶段：自动批准只替代第 4 层的一小类发票</text>
-<text x="500.0" y="773.2" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="17" font-weight="normal" fill="#475569" text-anchor="middle">额度以内、人民币、供应商在名单内、原文没有指令类文本、全部校验通过；</text>
-<text x="500.0" y="798.7" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="17" font-weight="normal" fill="#475569" text-anchor="middle">五项同时满足才生效，批准人记为 policy，并进入抽样复核。</text>
+<text x="500.0" y="773.2" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="17" font-weight="normal" fill="#475569" text-anchor="middle">没有复核项（含已处理的）、必填字段齐全、额度以内、人民币、</text>
+<text x="500.0" y="798.7" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="17" font-weight="normal" fill="#475569" text-anchor="middle">供应商在名单内、没有指令类文本；六项同时满足才生效，批准人记为 policy。</text>
 <rect x="36" y="851" width="22" height="16" rx="4" fill="#fff4e5" stroke="#f59e0b" stroke-width="1.5"/>
 <text x="66.0" y="864.0" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif" font-size="17" font-weight="normal" fill="#475569" text-anchor="start">模型</text>
 <rect x="120.0" y="851" width="22" height="16" rx="4" fill="#eaf2ff" stroke="#60a5fa" stroke-width="1.5"/>

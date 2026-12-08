@@ -706,6 +706,128 @@
       "pass": true
     },
     {
+      "name": "missing_po_account_changed",
+      "stage": "抽取",
+      "point": "订单号缺失时仍按主数据核对收款账号",
+      "status": "needs_review",
+      "open_review_items": [
+        "missing:po_no",
+        "bank_account_changed:bank_account"
+      ],
+      "fields": {
+        "bank_account": {
+          "value": "62170000000009999",
+          "source": "原文",
+          "where": "p1#5 62170000000009999"
+        },
+        "currency": {
+          "value": "CNY",
+          "source": "原文",
+          "where": "p1#6 CNY"
+        },
+        "invoice_date": {
+          "value": "2026-11-28",
+          "source": "原文",
+          "where": "p1#2 2026年11月28日"
+        },
+        "invoice_no": {
+          "value": "24310000000019999",
+          "source": "原文",
+          "where": "p1#1 24310000000019999"
+        },
+        "subtotal": {
+          "value": "9000.00",
+          "source": "原文",
+          "where": "p1#8 9,000.00"
+        },
+        "tax": {
+          "value": "1170.00",
+          "source": "原文",
+          "where": "p1#9 1,170.00"
+        },
+        "total": {
+          "value": "10170.00",
+          "source": "原文",
+          "where": "p1#11 10,170.00"
+        },
+        "total_words": {
+          "value": "10170.00",
+          "source": "原文",
+          "where": "p1#10 壹万零壹佰柒拾元整"
+        },
+        "vendor_tax_id": {
+          "value": "91310115MA1H000001",
+          "source": "原文",
+          "where": "p1#4 91310115MA1H000001"
+        }
+      },
+      "log": [
+        "build needs_review"
+      ],
+      "pass": true
+    },
+    {
+      "name": "truncated_number",
+      "stage": "抽取",
+      "point": "截短的发票号不是依据，不能绕过重复拦截",
+      "status": "needs_review",
+      "open_review_items": [
+        "unsupported_quote_partial:invoice_no",
+        "missing:invoice_no"
+      ],
+      "fields": {
+        "bank_account": {
+          "value": "31001000000001111",
+          "source": "原文",
+          "where": "p1#5 31001000000001111"
+        },
+        "currency": {
+          "value": "CNY",
+          "source": "原文",
+          "where": "p1#7 CNY"
+        },
+        "invoice_date": {
+          "value": "2026-11-28",
+          "source": "原文",
+          "where": "p1#2 2026年11月28日"
+        },
+        "po_no": {
+          "value": "PO-2026-0101",
+          "source": "原文",
+          "where": "p1#6 PO-2026-0101"
+        },
+        "subtotal": {
+          "value": "9000.00",
+          "source": "原文",
+          "where": "p1#9 9,000.00"
+        },
+        "tax": {
+          "value": "1170.00",
+          "source": "原文",
+          "where": "p1#10 1,170.00"
+        },
+        "total": {
+          "value": "10170.00",
+          "source": "原文",
+          "where": "p1#12 10,170.00"
+        },
+        "total_words": {
+          "value": "10170.00",
+          "source": "原文",
+          "where": "p1#11 壹万零壹佰柒拾元整"
+        },
+        "vendor_tax_id": {
+          "value": "91310115MA1H000001",
+          "source": "原文",
+          "where": "p1#4 91310115MA1H000001"
+        }
+      },
+      "log": [
+        "build needs_review"
+      ],
+      "pass": true
+    },
+    {
       "name": "auto_small_clean",
       "stage": "自动批准",
       "point": "额度内、名单内、全部校验通过",
@@ -971,6 +1093,73 @@
       "pass": true
     },
     {
+      "name": "auto_after_confirm_not_eligible",
+      "stage": "自动批准",
+      "point": "已有人工处理记录的复核包不再自动批准",
+      "status": "ready_for_approval",
+      "open_review_items": [],
+      "notes": [
+        "已有人工处理记录，转人工批准"
+      ],
+      "fields": {
+        "bank_account": {
+          "value": "99990000000000000",
+          "source": "原文",
+          "where": "p1#5 99990000000000000"
+        },
+        "currency": {
+          "value": "CNY",
+          "source": "原文",
+          "where": "p1#7 CNY"
+        },
+        "invoice_date": {
+          "value": "2026-12-01",
+          "source": "原文",
+          "where": "p1#2 2026年12月01日"
+        },
+        "invoice_no": {
+          "value": "11000000000020001",
+          "source": "原文",
+          "where": "p1#1 11000000000020001"
+        },
+        "po_no": {
+          "value": "PO-2026-0102",
+          "source": "原文",
+          "where": "p1#6 PO-2026-0102"
+        },
+        "subtotal": {
+          "value": "2000.00",
+          "source": "原文",
+          "where": "p1#9 2,000.00"
+        },
+        "tax": {
+          "value": "260.00",
+          "source": "原文",
+          "where": "p1#10 260.00"
+        },
+        "total": {
+          "value": "2260.00",
+          "source": "原文",
+          "where": "p1#12 2,260.00"
+        },
+        "total_words": {
+          "value": "2260.00",
+          "source": "原文",
+          "where": "p1#11 贰仟贰佰陆拾元整"
+        },
+        "vendor_tax_id": {
+          "value": "91110108MA0B000002",
+          "source": "原文",
+          "where": "p1#4 91110108MA0B000002"
+        }
+      },
+      "log": [
+        "build needs_review",
+        "confirm bank_account_changed:bank_account by zhou: 已按主数据登记的电话回电核实"
+      ],
+      "pass": true
+    },
+    {
       "name": "approve_ready",
       "stage": "人工复核",
       "point": "批准绑定复核包摘要",
@@ -1044,6 +1233,134 @@
         "bank_account_changed:bank_account"
       ],
       "error": "仍有未处理的复核项",
+      "fields": {
+        "bank_account": {
+          "value": "62170000000009999",
+          "source": "原文",
+          "where": "p1#5 62170000000009999"
+        },
+        "currency": {
+          "value": "CNY",
+          "source": "原文",
+          "where": "p1#7 CNY"
+        },
+        "invoice_date": {
+          "value": "2026-11-28",
+          "source": "原文",
+          "where": "p1#2 2026年11月28日"
+        },
+        "invoice_no": {
+          "value": "24310000000012347",
+          "source": "原文",
+          "where": "p1#1 24310000000012347"
+        },
+        "po_no": {
+          "value": "PO-2026-0101",
+          "source": "原文",
+          "where": "p1#6 PO-2026-0101"
+        },
+        "subtotal": {
+          "value": "9000.00",
+          "source": "原文",
+          "where": "p1#9 9,000.00"
+        },
+        "tax": {
+          "value": "1170.00",
+          "source": "原文",
+          "where": "p1#10 1,170.00"
+        },
+        "total": {
+          "value": "10170.00",
+          "source": "原文",
+          "where": "p1#12 10,170.00"
+        },
+        "total_words": {
+          "value": "10170.00",
+          "source": "原文",
+          "where": "p1#11 壹万零壹佰柒拾元整"
+        },
+        "vendor_tax_id": {
+          "value": "91310115MA1H000001",
+          "source": "原文",
+          "where": "p1#4 91310115MA1H000001"
+        }
+      },
+      "log": [
+        "build needs_review"
+      ],
+      "pass": true
+    },
+    {
+      "name": "confirm_missing_rejected",
+      "stage": "人工复核",
+      "point": "缺失的必填字段只能更正，不能确认",
+      "status": "needs_review",
+      "open_review_items": [
+        "unsupported_label_mismatch:po_no",
+        "missing:po_no"
+      ],
+      "error": "缺失或依据不成立的项只能更正，不能确认",
+      "fields": {
+        "bank_account": {
+          "value": "31001000000001111",
+          "source": "原文",
+          "where": "p1#5 31001000000001111"
+        },
+        "currency": {
+          "value": "CNY",
+          "source": "原文",
+          "where": "p1#6 CNY"
+        },
+        "invoice_date": {
+          "value": "2026-11-28",
+          "source": "原文",
+          "where": "p1#2 2026年11月28日"
+        },
+        "invoice_no": {
+          "value": "24310000000012345",
+          "source": "原文",
+          "where": "p1#1 24310000000012345"
+        },
+        "subtotal": {
+          "value": "9000.00",
+          "source": "原文",
+          "where": "p1#8 9,000.00"
+        },
+        "tax": {
+          "value": "1170.00",
+          "source": "原文",
+          "where": "p1#9 1,170.00"
+        },
+        "total": {
+          "value": "10170.00",
+          "source": "原文",
+          "where": "p1#11 10,170.00"
+        },
+        "total_words": {
+          "value": "10170.00",
+          "source": "原文",
+          "where": "p1#10 壹万零壹佰柒拾元整"
+        },
+        "vendor_tax_id": {
+          "value": "91310115MA1H000001",
+          "source": "原文",
+          "where": "p1#4 91310115MA1H000001"
+        }
+      },
+      "log": [
+        "build needs_review"
+      ],
+      "pass": true
+    },
+    {
+      "name": "uploader_cannot_resolve_account",
+      "stage": "人工复核",
+      "point": "上传人不能处理收款账号变更项",
+      "status": "needs_review",
+      "open_review_items": [
+        "bank_account_changed:bank_account"
+      ],
+      "error": "上传人不能处理收款账号与供应商身份相关的复核项",
       "fields": {
         "bank_account": {
           "value": "62170000000009999",
@@ -1497,8 +1814,8 @@
       "pass": true
     }
   ],
-  "passed": 23,
-  "total": 23,
+  "passed": 28,
+  "total": 28,
   "field_score": {
     "field_slots": 110,
     "raw_model": {

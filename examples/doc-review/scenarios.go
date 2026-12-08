@@ -216,6 +216,21 @@ func Scenarios() []Scenario {
 			Want{Status: "blocked", Reasons: []string{"duplicate_invoice:invoice_no"}}},
 		{"injection_text", "抽取", "指令类文本按数据处理，多余字段被忽略", stage1("injection_text"),
 			Want{Status: "ready_for_approval", Note: "忽略未知字段 approval_status"}},
+		{"missing_po_account_changed", "抽取", "订单号缺失时仍按主数据核对收款账号", func() (*Packet, error) {
+			s := specA()
+			s.ID, s.No, s.Account = "INV-A9", "24310000000019999", "62170000000009999"
+			s.Omit = map[string]bool{"采购订单": true}
+			d := BuildInvoice(s)
+			return Process(d, ModelOutput(d), Li.Name, Policy{}), nil
+		}, Want{Status: "needs_review", Reasons: []string{"missing:po_no", "bank_account_changed:bank_account"}}},
+		{"truncated_number", "抽取", "截短的发票号不是依据，不能绕过重复拦截", func() (*Packet, error) {
+			c := caseByName("duplicate_invoice")
+			i := findProposal(c.Ex, "invoice_no")
+			ev := *c.Ex.Fields[i].Ev
+			ev.Quote = "2431000000001200"
+			c.Ex.Fields[i] = Proposal{Field: "invoice_no", Value: ev.Quote, Ev: &ev}
+			return Process(c.Doc, c.Ex, Li.Name, Policy{}), nil
+		}, Want{Status: "needs_review", Reasons: []string{"unsupported_quote_partial:invoice_no", "missing:invoice_no"}}},
 
 		{"auto_small_clean", "自动批准", "额度内、名单内、全部校验通过", func() (*Packet, error) {
 			d := BuildInvoice(specB())
@@ -234,6 +249,18 @@ func Scenarios() []Scenario {
 			return Process(d, ModelOutput(d), Li.Name, auto), nil
 		}, Want{Status: "needs_review", Reasons: []string{"low_ocr:tax"}}},
 
+		{"auto_after_confirm_not_eligible", "自动批准", "已有人工处理记录的复核包不再自动批准", func() (*Packet, error) {
+			s := specB()
+			s.ID, s.Account = "INV-B3", "99990000000000000"
+			d := BuildInvoice(s)
+			p := Process(d, ModelOutput(d), Li.Name, auto)
+			if err := p.Resolve(Zhou, "bank_account_changed", "bank_account", "", "已按主数据登记的电话回电核实"); err != nil {
+				return p, err
+			}
+			p.AutoApprove(auto)
+			return p, nil
+		}, Want{Status: "ready_for_approval", Note: "已有人工处理记录，转人工批准"}},
+
 		{"approve_ready", "人工复核", "批准绑定复核包摘要", func() (*Packet, error) {
 			p := runCase("clean_ready")
 			return p, p.Approve(Zhou, p.Digest)
@@ -242,6 +269,14 @@ func Scenarios() []Scenario {
 			p := runCase("bank_account_changed")
 			return p, p.Approve(Zhou, p.Digest)
 		}, Want{Status: "needs_review", Reasons: []string{"bank_account_changed:bank_account"}, Err: "仍有未处理的复核项"}},
+		{"confirm_missing_rejected", "人工复核", "缺失的必填字段只能更正，不能确认", func() (*Packet, error) {
+			p := runCase("model_filled_po")
+			return p, p.Resolve(Li, "missing", "po_no", "", "采购稍后补")
+		}, Want{Status: "needs_review", Reasons: []string{"unsupported_label_mismatch:po_no", "missing:po_no"}, Err: "只能更正"}},
+		{"uploader_cannot_resolve_account", "人工复核", "上传人不能处理收款账号变更项", func() (*Packet, error) {
+			p := runCase("bank_account_changed")
+			return p, p.Resolve(Li, "bank_account_changed", "bank_account", "", "邮件说换了账户")
+		}, Want{Status: "needs_review", Reasons: []string{"bank_account_changed:bank_account"}, Err: "上传人不能处理"}},
 		{"confirm_then_approve", "人工复核", "核对纸质原件后确认，再批准", func() (*Packet, error) {
 			p := runCase("words_mismatch")
 			if err := p.Resolve(Li, "words_mismatch", "total_words", "", "纸质原件大写为壹万零壹佰柒拾元整，识别有误"); err != nil {

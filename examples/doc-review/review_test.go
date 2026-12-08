@@ -25,7 +25,7 @@ func TestScenarioNamesUnique(t *testing.T) {
 		}
 		seen[s.Name] = true
 	}
-	if len(seen) != 23 {
+	if len(seen) != 28 {
 		t.Fatalf("scenarios %d", len(seen))
 	}
 }
@@ -395,11 +395,8 @@ func TestCorrectionRules(t *testing.T) {
 	if f.Source != "人工" || f.By != "li" || f.Value != "10170.00" {
 		t.Fatal(f)
 	}
-	// 确认过的项目在更正后清空，要重新确认
+	// 缺失的必填字段只能更正：更正后依据问题一并消失
 	p = runCase("model_filled_po")
-	if err := p.Resolve(Li, "unsupported_label_mismatch", "po_no", "", "原件确无订单号"); err != nil {
-		t.Fatal(err)
-	}
 	if err := p.Resolve(Li, "missing", "po_no", "PO-2026-0101", "采购员补充订单号"); err != nil {
 		t.Fatal(err)
 	}
@@ -600,3 +597,275 @@ func TestJudgeDetectsDifferences(t *testing.T) {
 type errTest string
 
 func (e errTest) Error() string { return string(e) }
+
+func truncated(field, value string) Case {
+	c := caseByName("duplicate_invoice")
+	i := findProposal(c.Ex, field)
+	ev := *c.Ex.Fields[i].Ev
+	ev.Quote = value
+	c.Ex.Fields[i] = Proposal{Field: field, Value: value, Ev: &ev}
+	return c
+}
+
+func TestTruncatedQuoteIsNotEvidence(t *testing.T) {
+	// 截短发票号：值与引文一致、引文是该行的子串，仍不是标签后的完整值
+	for _, v := range []string{"2431000000001200", "4310000000012000"} {
+		p := Process(truncated("invoice_no", v).Doc, truncated("invoice_no", v).Ex, Li.Name, Policy{})
+		if p.Status != "needs_review" || !hasReason(p, "unsupported_quote_partial:invoice_no") || !hasReason(p, "missing:invoice_no") {
+			t.Fatalf("%s: %s %v", v, p.Status, reasonKeys(p))
+		}
+		if err := p.Approve(Zhou, p.Digest); err == nil {
+			t.Fatal("approved with a truncated invoice number")
+		}
+	}
+	// 金额只取一部分
+	c := caseByName("clean_ready")
+	i := findProposal(c.Ex, "total")
+	ev := *c.Ex.Fields[i].Ev
+	ev.Quote = "0,170.00"
+	c.Ex.Fields[i] = Proposal{Field: "total", Value: "170.00", Ev: &ev}
+	if p := build(c); !hasReason(p, "unsupported_quote_partial:total") {
+		t.Fatal(reasonKeys(p))
+	}
+}
+
+func TestTruncatedNumberCannotBeAutoApproved(t *testing.T) {
+	d := BuildInvoice(specB())
+	ex := ModelOutput(d)
+	i := findProposal(ex, "invoice_no")
+	ev := *ex.Fields[i].Ev
+	ev.Quote = "1100000000002000"
+	ex.Fields[i] = Proposal{Field: "invoice_no", Value: ev.Quote, Ev: &ev}
+	Paid["91110108MA0B000002|11000000000020001"] = true
+	defer delete(Paid, "91110108MA0B000002|11000000000020001")
+	if p := Process(d, ex, Li.Name, auto); p.Status == "auto_approved" {
+		t.Fatal("auto approved a truncated number")
+	}
+	if p := Process(d, ModelOutput(d), Li.Name, auto); p.Status != "blocked" {
+		t.Fatal("full number must be blocked", p.Status)
+	}
+}
+
+func TestItemQuoteMustBeFullValue(t *testing.T) {
+	c := caseByName("clean_ready")
+	c.Ex.Items[0].Ev.Quote = "轴承 6204 | 200 | 45.00"
+	if p := build(c); !hasReason(p, "item_unsupported:items") {
+		t.Fatal(reasonKeys(p))
+	}
+}
+
+func TestMissingCannotBeConfirmed(t *testing.T) {
+	for _, name := range []string{"model_filled_po", "negation_label"} {
+		p := runCase(name)
+		before := reasonKeys(p)
+		for _, r := range p.Reasons {
+			if err := p.Resolve(Li, r.Code, r.Field, "", "确认"); err == nil || !strings.Contains(err.Error(), "只能更正") {
+				t.Fatalf("%s %s: %v", name, r.Key(), err)
+			}
+		}
+		if strings.Join(before, ",") != strings.Join(reasonKeys(p), ",") || p.Status != "needs_review" {
+			t.Fatal(name, reasonKeys(p))
+		}
+		if err := p.Approve(Zhou, p.Digest); err == nil {
+			t.Fatal("approved")
+		}
+	}
+	// 明细缺失同样不能确认，也无法在示例里人工录入
+	c := caseByName("clean_ready")
+	c.Ex.Items[0].Qty = 220
+	p := build(c)
+	if err := p.Resolve(Li, "item_unsupported", "items", "", "确认"); err == nil {
+		t.Fatal("confirmed unsupported item")
+	}
+	if err := p.Resolve(Li, "missing", "items", "x", "录入"); err == nil || !strings.Contains(err.Error(), "重新抽取") {
+		t.Fatal(err)
+	}
+}
+
+func TestNegationTotalCorrectionPath(t *testing.T) {
+	p := runCase("negation_label")
+	if err := p.Resolve(Li, "missing", "total", "10170.00", "按原件录入合计"); err != nil {
+		t.Fatal(err)
+	}
+	if p.Status != "ready_for_approval" || p.Fields["total"].Source != "人工" {
+		t.Fatal(p.Status, reasonKeys(p))
+	}
+}
+
+func TestApproveRequiresCompleteFields(t *testing.T) {
+	// 绕过 Resolve，直接把缺失项写进已处理记录：Approve 仍要检查必填字段
+	p := runCase("model_filled_po")
+	p.Resolved["missing:po_no"] = "x"
+	p.Resolved["unsupported_label_mismatch:po_no"] = "x"
+	p.recheck()
+	if p.Status != "ready_for_approval" {
+		t.Fatal("setup", p.Status)
+	}
+	if err := p.Approve(Zhou, p.Digest); err == nil || !strings.Contains(err.Error(), "必填") {
+		t.Fatal(err)
+	}
+	q := runCase("clean_ready")
+	q.Items = nil
+	q.recheck()
+	q.Resolved["missing:items"] = "x"
+	q.recheck()
+	if err := q.Approve(Zhou, q.Digest); err == nil {
+		t.Fatal("approved without items")
+	}
+	r := runCase("clean_ready")
+	r.itemIssues = 1
+	if r.complete() {
+		t.Fatal("item issues ignored")
+	}
+}
+
+func TestCompleteRules(t *testing.T) {
+	if !runCase("clean_ready").complete() || !runCase("currency_mismatch").complete() {
+		t.Fatal("complete package rejected (foreign currency needs no words)")
+	}
+	if runCase("model_filled_po").complete() {
+		t.Fatal("missing po is complete")
+	}
+	p := runCase("clean_ready")
+	delete(p.Fields, "total_words")
+	if p.complete() {
+		t.Fatal("CNY invoice without words is complete")
+	}
+}
+
+func TestMissingPOStillChecksAccount(t *testing.T) {
+	s := specA()
+	s.ID, s.No, s.Account = "Y", "24310000000019999", "62170000000009999"
+	s.Omit = map[string]bool{"采购订单": true}
+	d := BuildInvoice(s)
+	p := Process(d, ModelOutput(d), Li.Name, Policy{})
+	if !hasReason(p, "missing:po_no") || !hasReason(p, "bank_account_changed:bank_account") {
+		t.Fatal(reasonKeys(p))
+	}
+	// 识别号不在主数据：无法核对账号，单独列出
+	s.No = "24310000000019998"
+	d = misread(BuildInvoice(s), "纳税人识别号", "91000000000000000X", 0.97)
+	p = Process(d, ModelOutput(d), Li.Name, Policy{})
+	if !hasReason(p, "vendor_unknown:vendor_tax_id") {
+		t.Fatal(reasonKeys(p))
+	}
+	// 订单存在时仍以订单的供应商为准
+	d = BuildInvoice(specA())
+	if p := Process(d, ModelOutput(d), Li.Name, Policy{}); hasReason(p, "vendor_unknown:vendor_tax_id") || p.Status != "ready_for_approval" {
+		t.Fatal(reasonKeys(p))
+	}
+}
+
+func TestOrderOfProposalsDoesNotMatter(t *testing.T) {
+	c := caseByName("clean_ready")
+	good := c.Ex.Fields[findProposal(c.Ex, "total")]
+	wrongRow := Proposal{Field: "total", Value: "9000.00", Ev: findLine(c.Doc, "金额合计（不含税）")}
+	noEvidence := Proposal{Field: "total", Value: "99999.00"}
+	for i, bad := range []Proposal{wrongRow, noEvidence} {
+		var fields []Proposal
+		for _, p := range c.Ex.Fields {
+			if p.Field != "total" {
+				fields = append(fields, p)
+			}
+		}
+		for _, order := range [][]Proposal{{good, bad}, {bad, good}} {
+			cc := c
+			cc.Ex = Extraction{Fields: append(append([]Proposal{}, fields...), order...), Items: c.Ex.Items}
+			p := build(cc)
+			if p.Status != "needs_review" || !hasReason(p, "missing:total") {
+				t.Fatalf("bad %d order %v: %v", i, order[0].Value, reasonKeys(p))
+			}
+			if _, ok := p.Fields["total"]; ok {
+				t.Fatal("rejected field kept")
+			}
+		}
+	}
+}
+
+func TestUploaderCannotResolveIdentityItems(t *testing.T) {
+	p := runCase("bank_account_changed")
+	if err := p.Resolve(Li, "bank_account_changed", "bank_account", "", "邮件说换了账户"); err == nil || !strings.Contains(err.Error(), "上传人") {
+		t.Fatal(err)
+	}
+	if err := p.Resolve(Li, "bank_account_changed", "bank_account", "31001000000001111", "改回主数据"); err == nil {
+		t.Fatal("uploader corrected the account")
+	}
+	if err := p.Resolve(Zhou, "bank_account_changed", "bank_account", "", "已按主数据登记的电话回电核实"); err != nil {
+		t.Fatal(err)
+	}
+	// 其他复核项上传人仍可处理
+	if err := runCase("words_mismatch").Resolve(Li, "words_mismatch", "total_words", "", "核对原件"); err != nil {
+		t.Fatal(err)
+	}
+	for _, code := range []string{"vendor_mismatch", "vendor_unknown"} {
+		if !identitySensitive[code] {
+			t.Fatal(code)
+		}
+	}
+}
+
+func TestAutoApproveSkipsHandledPackets(t *testing.T) {
+	s := specB()
+	s.Account = "99990000000000000"
+	d := BuildInvoice(s)
+	p := Process(d, ModelOutput(d), Li.Name, auto)
+	if err := p.Resolve(Zhou, "bank_account_changed", "bank_account", "", "邮件说换了账户"); err != nil {
+		t.Fatal(err)
+	}
+	p.AutoApprove(auto)
+	if p.Status != "ready_for_approval" || !strings.Contains(strings.Join(p.Notes, ""), "人工处理记录") {
+		t.Fatal(p.Status, p.Notes)
+	}
+	// 更正过的包同样不进入自动批准
+	q := Process(d, ModelOutput(d), Li.Name, auto)
+	if err := q.Resolve(Zhou, "bank_account_changed", "bank_account", "11001000000002222", "改回主数据"); err != nil {
+		t.Fatal(err)
+	}
+	q.AutoApprove(auto)
+	if q.Status != "ready_for_approval" {
+		t.Fatal(q.Status)
+	}
+	// 不完整的包即使状态被置为待批准，也不会自动批准
+	sb := specB()
+	sb.Omit = map[string]bool{"采购订单": true}
+	d = BuildInvoice(sb)
+	r := Process(d, ModelOutput(d), Li.Name, Policy{})
+	r.Resolved["missing:po_no"] = "x"
+	r.recheck()
+	r.Resolved = map[string]string{}
+	r.Status = "ready_for_approval"
+	AutoVendors[""] = true // 让名单检查不先于完整性检查生效
+	defer delete(AutoVendors, "")
+	r.AutoApprove(auto)
+	if r.Status == "auto_approved" || !strings.Contains(strings.Join(r.Notes, ""), "必填") {
+		t.Fatal("incomplete packet auto approved", r.Status, r.Notes)
+	}
+}
+
+func TestFirstRejectionWinsOverLaterConflict(t *testing.T) {
+	c := caseByName("clean_ready")
+	c.Doc.Pages[0].Lines = append(c.Doc.Pages[0].Lines, Line{Text: "价税合计（小写）：10,710.00", Conf: 0.97})
+	last := len(c.Doc.Pages[0].Lines) - 1
+	var fields []Proposal
+	fields = append(fields, Proposal{Field: "total", Value: "9000.00", Ev: findLine(c.Doc, "金额合计（不含税）")})
+	fields = append(fields, c.Ex.Fields...)
+	fields = append(fields, Proposal{Field: "total", Value: "10710.00", Ev: &Evidence{Page: 0, Line: last, Quote: "10,710.00"}})
+	c.Ex.Fields = fields
+	p := build(c)
+	if !hasReason(p, "unsupported_label_mismatch:total") || hasReason(p, "unsupported_conflicting_values:total") {
+		t.Fatal(reasonKeys(p))
+	}
+}
+
+func TestCompleteIsStrictForForeignCurrency(t *testing.T) {
+	p := runCase("currency_mismatch")
+	delete(p.Fields, "tax")
+	if p.complete() {
+		t.Fatal("USD invoice without tax is complete")
+	}
+	q := runCase("currency_mismatch")
+	q.issues["total_words"] = "bad_format"
+	if q.complete() {
+		t.Fatal("pending evidence issue ignored")
+	}
+}

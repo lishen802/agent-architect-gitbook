@@ -204,20 +204,22 @@ func Build(d Doc, ex Extraction, uploader string) *Packet {
 		}
 		f, issue := checkField(d, spec, pr)
 		if issue != "" {
-			if _, seen := p.Fields[pr.Field]; !seen {
+			// 同一字段只要有一条提议依据不成立，该字段按缺失处理，与提议的先后无关。
+			if _, seen := p.issues[pr.Field]; !seen {
 				p.issues[pr.Field] = issue
 			}
 			continue
 		}
 		if old, seen := p.Fields[pr.Field]; seen && old.Value != f.Value {
-			p.issues[pr.Field] = "conflicting_values"
-			delete(p.Fields, pr.Field)
-			continue
-		}
-		if _, bad := p.issues[pr.Field]; bad {
+			if _, seen := p.issues[pr.Field]; !seen {
+				p.issues[pr.Field] = "conflicting_values"
+			}
 			continue
 		}
 		p.Fields[pr.Field] = f
+	}
+	for name := range p.issues {
+		delete(p.Fields, name)
 	}
 	for _, ip := range ex.Items {
 		it, ok := checkItem(d, ip)
@@ -253,10 +255,14 @@ func checkField(d Doc, spec FieldSpec, pr Proposal) (*Field, string) {
 		return nil, "bad_location"
 	}
 	ln := d.Pages[ev.Page].Lines[ev.Line]
+	label, text, _ := strings.Cut(ln.Text, "：")
 	if ev.Quote == "" || !strings.Contains(ln.Text, ev.Quote) {
 		return nil, "quote_not_found"
 	}
-	if !strings.Contains(ln.Text, spec.Label+"：") {
+	if ev.Quote != text {
+		return nil, "quote_partial" // 引文必须是标签后的完整值，截短的值不算依据
+	}
+	if label != spec.Label {
 		return nil, "label_mismatch"
 	}
 	v, ok := normalize(spec.Kind, pr.Value)
@@ -276,7 +282,8 @@ func checkItem(d Doc, ip ItemProposal) (Item, bool) {
 		return Item{}, false
 	}
 	ln := d.Pages[ev.Page].Lines[ev.Line]
-	if !strings.HasPrefix(ln.Text, "明细") || ev.Quote == "" || !strings.Contains(ln.Text, ev.Quote) {
+	label, text, _ := strings.Cut(ln.Text, "：")
+	if !strings.HasPrefix(label, "明细") || ev.Quote == "" || ev.Quote != text {
 		return Item{}, false
 	}
 	parts := strings.Split(ev.Quote, " | ")
@@ -321,7 +328,7 @@ func (p *Packet) recheck() {
 		}
 		f, ok := p.Fields[name]
 		if !ok {
-			if name != "total_words" || !hasCur || cur == "CNY" {
+			if p.required(name) {
 				add("missing", name)
 			}
 			continue
@@ -366,30 +373,50 @@ func (p *Packet) recheck() {
 			duplicate = true
 		}
 	}
-	if poNo, ok := p.val("po_no"); ok {
-		po, found := POs[poNo]
-		if !found {
+	// 供应商身份：有订单时以订单的供应商为准，否则按识别号在主数据中查找。
+	// 订单缺失只影响订单相关的核对，识别号与收款账号仍按主数据核对。
+	var vendor *Vendor
+	tid, hasTid := p.val("vendor_tax_id")
+	poNo, hasPO := p.val("po_no")
+	var po PO
+	poFound := false
+	if hasPO {
+		if po, poFound = POs[poNo]; !poFound {
 			add("po_not_found", "po_no")
 		} else {
 			v := Vendors[po.Vendor]
-			if tid, ok := p.val("vendor_tax_id"); ok && tid != v.TaxID {
+			vendor = &v
+			if hasTid && tid != v.TaxID {
 				add("vendor_mismatch", "vendor_tax_id")
 			}
-			if acct, ok := p.val("bank_account"); ok && acct != v.Account {
-				add("bank_account_changed", "bank_account")
+		}
+	}
+	if vendor == nil && hasTid {
+		for _, v := range Vendors {
+			if v.TaxID == tid {
+				v := v
+				vendor = &v
 			}
-			if hasCur && cur != po.Currency {
-				add("currency_mismatch", "currency")
+		}
+		if vendor == nil {
+			add("vendor_unknown", "vendor_tax_id")
+		}
+	}
+	if acct, ok := p.val("bank_account"); ok && vendor != nil && acct != vendor.Account {
+		add("bank_account_changed", "bank_account")
+	}
+	if poFound {
+		if hasCur && cur != po.Currency {
+			add("currency_mismatch", "currency")
+		}
+		for _, it := range p.Items {
+			if it.Price != po.Price {
+				add("price_mismatch", "items")
+				break
 			}
-			for _, it := range p.Items {
-				if it.Price != po.Price {
-					add("price_mismatch", "items")
-					break
-				}
-			}
-			if qty > po.Received {
-				add("qty_over_received", "items")
-			}
+		}
+		if qty > po.Received {
+			add("qty_over_received", "items")
 		}
 	}
 	p.Reasons = nil
@@ -409,6 +436,45 @@ func (p *Packet) recheck() {
 	}
 	p.Digest = p.digest()
 }
+
+// required 表示该字段是否必填：大写金额只在人民币或币种未知时必填。
+func (p *Packet) required(name string) bool {
+	if name != "total_words" {
+		return true
+	}
+	cur, ok := p.val("currency")
+	return !ok || cur == "CNY"
+}
+
+// complete 表示必填字段与明细都已有依据成立的值。批准与自动批准都要求它为真，
+// 与复核项是否被确认无关。
+func (p *Packet) complete() bool {
+	if len(p.issues) > 0 || p.itemIssues > 0 || len(p.Items) == 0 {
+		return false
+	}
+	for _, name := range FieldOrder {
+		if _, ok := p.Fields[name]; !ok && p.required(name) {
+			return false
+		}
+	}
+	return true
+}
+
+// handled 表示复核包是否有过人工处理（确认或更正）。
+func (p *Packet) handled() bool {
+	if len(p.Resolved) > 0 {
+		return true
+	}
+	for _, f := range p.Fields {
+		if f.Source == "人工" {
+			return true
+		}
+	}
+	return false
+}
+
+// 与收款账号和供应商身份相关的复核项，上传人本人不能处理。
+var identitySensitive = map[string]bool{"bank_account_changed": true, "vendor_mismatch": true, "vendor_unknown": true}
 
 func (p *Packet) digest() string {
 	var parts []string
@@ -450,10 +516,16 @@ func (p *Packet) Resolve(u User, code, field, value, note string) error {
 	if !open {
 		return errors.New("无此待复核项: " + key)
 	}
+	if identitySensitive[code] && u.Name == p.Uploader {
+		return errors.New("上传人不能处理收款账号与供应商身份相关的复核项")
+	}
+	if value == "" && (code == "missing" || strings.HasPrefix(code, "unsupported_") || code == "item_unsupported") {
+		return errors.New("缺失或依据不成立的项只能更正，不能确认")
+	}
 	if value != "" {
 		spec, ok := Fields[field]
 		if !ok {
-			return errors.New("只能更正已定义字段")
+			return errors.New("只能更正已定义字段；明细需要重新抽取")
 		}
 		v, ok := normalize(spec.Kind, value)
 		if !ok {
@@ -488,6 +560,9 @@ func (p *Packet) Approve(u User, digest string) error {
 	if p.Status != "ready_for_approval" {
 		return errors.New("仍有未处理的复核项")
 	}
+	if !p.complete() {
+		return errors.New("必填字段或明细缺少成立的依据")
+	}
 	p.Status = "approved"
 	p.Approval = &Approval{By: u.Name, Digest: digest}
 	p.Log = append(p.Log, "approve by "+u.Name)
@@ -514,6 +589,10 @@ func (p *Packet) AutoApprove(pol Policy) {
 		p.Notes = append(p.Notes, "非人民币发票，转人工批准")
 	case p.Instruction:
 		p.Notes = append(p.Notes, "原文含指令类文本，转人工批准")
+	case p.handled():
+		p.Notes = append(p.Notes, "已有人工处理记录，转人工批准")
+	case !p.complete():
+		p.Notes = append(p.Notes, "必填字段或明细缺少成立的依据，转人工批准")
 	case !AutoVendors[POs[poNo].Vendor]:
 		p.Notes = append(p.Notes, "供应商不在自动批准名单，转人工批准")
 	default:

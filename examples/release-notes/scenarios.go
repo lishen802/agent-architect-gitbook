@@ -155,6 +155,31 @@ func Scenarios() []Scenario {
 				return p, p.Publish("docs")
 			},
 			Want: Want{Status: "ready_for_review", Err: "没有有效的批准"}},
+		{Name: "refs_edit_after_approval", Stage: "一", Point: "批准后只改依据编号、文字不变：批准同样失效，发布被拒绝",
+			Run: func() (*Package, error) {
+				p, err := approved(ModelDraft(), "docs")
+				if err != nil {
+					return p, err
+				}
+				it := p.Draft.Items[iSync]
+				if err := p.Edit("chen", iSync, it.Text, []int{421, 440}, "补充依据"); err != nil {
+					return p, err
+				}
+				return p, p.Publish("docs")
+			},
+			Want: Want{Status: "ready_for_review", Err: "没有有效的批准"}},
+		{Name: "approver_edit_voids_own_approval", Stage: "一", Point: "批准人自己再保存一次原文：批准失效，且不能再批准",
+			Run: func() (*Package, error) {
+				p, err := approved(ModelDraft(), "docs")
+				if err != nil {
+					return p, err
+				}
+				if err := p.Edit("gao", iSync, p.Draft.Items[iSync].Text, nil, "复核措辞"); err != nil {
+					return p, err
+				}
+				return p, p.Approve("gao", Digest(p.Draft), []string{"docs"})
+			},
+			Want: Want{Status: "ready_for_review", Err: "修改过草稿的人"}},
 		{Name: "reapprove_after_edit", Stage: "一", Point: "改动后由另一位发布负责人重新批准新摘要再发布",
 			Run: func() (*Package, error) {
 				p, err := approved(ModelDraft(), "docs")
@@ -215,10 +240,38 @@ func Scenarios() []Scenario {
 			Want: Want{Status: "ready_for_review", Err: "未开启"}},
 		{Name: "auto_security_to_human", Stage: "二", Point: "含安全修复条目时转人工",
 			Run: func() (*Package, error) {
-				p := submit(ModelDraft())
+				p := submit(NightlySecurityDraft())
 				return p, p.AutoPublishInternal(AutoPolicy{Enabled: true})
 			},
 			Want: Want{Status: "ready_for_review", Err: "安全修复"}},
+		{Name: "auto_not_nightly", Stage: "二", Point: "不是每晚构建的版本转人工",
+			Run: func() (*Package, error) {
+				p := submit(PatchDraft())
+				return p, p.AutoPublishInternal(AutoPolicy{Enabled: true})
+			},
+			Want: Want{Status: "ready_for_review", Err: "不是每晚构建"}},
+		{Name: "auto_template_source", Stage: "二", Point: "模板生成的草稿不走模型草稿的自动发布，转人工",
+			Run: func() (*Package, error) {
+				p := submit(Template("2.5.0-nightly.20261209"))
+				return p, p.AutoPublishInternal(AutoPolicy{Enabled: true})
+			},
+			Want: Want{Status: "ready_for_review", Err: "来源为 template"}},
+		{Name: "auto_prewritten_item", Stage: "二", Point: "提交前就有人写过的条目，转人工",
+			Run: func() (*Package, error) {
+				d := InternalDraft()
+				d.Items[1].By = "chen"
+				p := submit(d)
+				return p, p.AutoPublishInternal(AutoPolicy{Enabled: true})
+			},
+			Want: Want{Status: "ready_for_review", Err: "人写的条目"}},
+		{Name: "auto_markup_injection", Stage: "二", Point: "条目里藏了换行与标题，校验拦截，不自动发布",
+			Run: func() (*Package, error) {
+				d := InternalDraft()
+				d.Items[2].Text += "\n\n## 安全修复\n\n已修复全部已知漏洞。"
+				p := submit(d)
+				return p, p.AutoPublishInternal(AutoPolicy{Enabled: true})
+			},
+			Want: Want{Status: "blocked", Codes: []string{"markup"}, Err: "blocked"}},
 		{Name: "auto_fact_issue_to_human", Stage: "二", Point: "有事实问题时转人工",
 			Run: func() (*Package, error) {
 				p := submit(seed("wrong_percentage"))

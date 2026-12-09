@@ -85,7 +85,7 @@ func TestEachLevelAssigned(t *testing.T) {
 		"unsupported_number": "fact", "no_ref": "fact", "unknown_ref": "fact", "out_of_release": "fact",
 		"wrong_section": "fact", "migration_missing": "fact", "pr_not_covered": "fact", "advisory_missing": "fact",
 		"commitment": "fact", "internal_leak": "block", "internal_term": "block", "embargo": "block",
-		"glossary": "style", "too_long": "style",
+		"glossary": "style", "too_long": "style", "markup": "block",
 	}
 	seen := map[string]bool{}
 	for _, s := range Seeds() {
@@ -547,10 +547,10 @@ func TestPolicyIsNotAUser(t *testing.T) {
 
 func TestDetection(t *testing.T) {
 	det := Detect()
-	if det.Seeds != 15 || det.Caught != 13 || det.StyleFlagged != 1 || det.LeftToHuman != 1 || len(det.Missed) != 0 || det.CleanAlarms != 0 {
+	if det.Seeds != 16 || det.Caught != 14 || det.StyleFlagged != 1 || det.LeftToHuman != 1 || len(det.Missed) != 0 || det.CleanAlarms != 0 {
 		t.Fatalf("%+v", det)
 	}
-	if det.ByKind["block"] != 3 || det.ByKind["fact"] != 10 {
+	if det.ByKind["block"] != 4 || det.ByKind["fact"] != 10 {
 		t.Fatalf("%+v", det.ByKind)
 	}
 }
@@ -610,7 +610,7 @@ func TestAllScenariosPass(t *testing.T) {
 			t.Errorf("%s: %v", s.Name, s.Problems)
 		}
 	}
-	if rep.Total != 40 {
+	if rep.Total != 46 {
 		t.Fatalf("total %d", rep.Total)
 	}
 }
@@ -701,5 +701,325 @@ func TestDetectChecksLevel(t *testing.T) {
 	})
 	if det.Caught != 1 || det.StyleFlagged != 0 || !reflect.DeepEqual(det.Missed, []string{"as_block", "as_style"}) {
 		t.Fatalf("%+v", det)
+	}
+}
+
+// ---- 第一轮复审后补充的测试 ----
+
+func TestDigestCoversRefsAndSection(t *testing.T) {
+	d := ModelDraft()
+	base := Digest(d)
+	r := ModelDraft()
+	r.Items[iSync].Refs = []int{421, 440}
+	if Render(r) != Render(d) || Digest(r) == base {
+		t.Fatal("refs-only change must keep render but change digest")
+	}
+	s := ModelDraft()
+	s.Items[iLogin].Section = "feature"
+	if Digest(s) == base {
+		t.Fatal("section change must change digest")
+	}
+}
+
+func TestPublishRequiresApprovedStatus(t *testing.T) {
+	p, err := approved(ModelDraft(), "docs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Status = "blocked" // 批准记录仍在，但状态不是已批准
+	if err := p.Publish("docs"); err == nil || !strings.Contains(err.Error(), "不能发布") {
+		t.Fatalf("blocked package published: %v", err)
+	}
+	if len(p.Published) != 0 {
+		t.Fatal("publication recorded")
+	}
+}
+
+func TestRecheckRevokesWhenChecksFail(t *testing.T) {
+	p, err := approved(ModelDraft(), "docs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := PRs[421]
+	defer func() { PRs[421] = old }()
+	pr := old
+	pr.Public = false // 记录改为不公开：内容不变，校验不再通过
+	PRs[421] = pr
+	p.recheck()
+	if p.Status != "blocked" || p.Approval != nil {
+		t.Fatalf("status %s approval %+v", p.Status, p.Approval)
+	}
+	if err := p.Publish("docs"); err == nil {
+		t.Fatal("published after checks failed")
+	}
+}
+
+func TestAnyEditRevokesApproval(t *testing.T) {
+	for _, op := range []func(p *Package) error{
+		func(p *Package) error { return p.Edit("lin", iSync, p.Draft.Items[iSync].Text, nil, "原样保存") },
+		func(p *Package) error {
+			return p.Add("lin", Item{Section: "fix", Text: "修复 Windows 路径含空格时 `orbit sync` 失败。", Refs: []int{421}}, "补一条")
+		},
+		func(p *Package) error { return p.Remove("lin", iLogin, "合并") },
+	} {
+		p, err := approved(ModelDraft(), "docs")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := op(p); err != nil {
+			t.Fatal(err)
+		}
+		if p.Approval != nil || p.Status == "approved" {
+			t.Fatalf("approval survived edit: %+v %s", p.Approval, p.Status)
+		}
+	}
+}
+
+func TestEditAndAddCopyRefs(t *testing.T) {
+	p := mustSubmit(t, ModelDraft())
+	refs := []int{421}
+	if err := p.Edit("chen", iSync, p.Draft.Items[iSync].Text, refs, "依据"); err != nil {
+		t.Fatal(err)
+	}
+	it := Item{Section: "fix", Text: "修复 Windows 路径含空格时 `orbit sync` 失败。", Refs: []int{421}}
+	if err := p.Add("chen", it, "补一条"); err != nil {
+		t.Fatal(err)
+	}
+	d := Digest(p.Draft)
+	refs[0] = 999
+	it.Refs[0] = 999
+	if Digest(p.Draft) != d {
+		t.Fatal("caller's slice aliases package refs")
+	}
+	if got := p.Draft.Items[len(p.Draft.Items)-1].By; got != "chen" {
+		t.Fatalf("added item By %q", got)
+	}
+}
+
+func TestEditIndexBounds(t *testing.T) {
+	p := mustSubmit(t, ModelDraft())
+	n := len(p.Draft.Items)
+	for _, i := range []int{-1, n} {
+		if err := p.Edit("chen", i, "x", nil, "越界"); err == nil {
+			t.Fatalf("edit %d accepted", i)
+		}
+	}
+	if len(p.Editors) != 0 {
+		t.Fatal("failed edit recorded editor")
+	}
+}
+
+func TestReapproveReplacesRecord(t *testing.T) {
+	p, err := approved(ModelDraft(), "docs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Approve("zhou", Digest(p.Draft), []string{"docs", "email"}); err != nil {
+		t.Fatalf("second approver rejected: %v", err)
+	}
+	if p.Approval.By != "zhou" || len(p.Approval.Channels) != 2 {
+		t.Fatalf("%+v", p.Approval)
+	}
+	if err := p.Publish("email"); err != nil {
+		t.Fatal(err)
+	}
+	if p.Published[0].By != "zhou" {
+		t.Fatalf("publication by %q", p.Published[0].By)
+	}
+}
+
+func TestPublicationRecordsApprover(t *testing.T) {
+	p, err := Submit(ModelDraft(), "chen")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Approve("zhou", Digest(p.Draft), []string{"docs"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Publish("docs"); err != nil {
+		t.Fatal(err)
+	}
+	if p.Published[0].By != "zhou" || p.Published[0].Digest != Digest(p.Draft) {
+		t.Fatalf("%+v", p.Published[0])
+	}
+}
+
+func TestAutoRefusesAlreadyApproved(t *testing.T) {
+	p := mustSubmit(t, InternalDraft())
+	if err := p.Approve("gao", Digest(p.Draft), []string{"internal"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.AutoPublishInternal(AutoPolicy{Enabled: true}); err == nil {
+		t.Fatal("auto-publish ran on an approved package")
+	}
+	if p.Approval.By != "gao" || len(p.Published) != 0 {
+		t.Fatalf("%+v %+v", p.Approval, p.Published)
+	}
+}
+
+func TestAutoEligibilityEachCondition(t *testing.T) {
+	cases := map[string]func() *Package{
+		"不是每晚构建": func() *Package { return mustSubmit(t, PatchDraft()) },
+		"来源为":    func() *Package { return mustSubmit(t, Template("2.5.0-nightly.20261209")) },
+		"人写的条目":  func() *Package { d := InternalDraft(); d.Items[0].By = "lin"; return mustSubmit(t, d) },
+		"安全修复":   func() *Package { return mustSubmit(t, NightlySecurityDraft()) },
+	}
+	for want, mk := range cases {
+		p := mk()
+		if p.Status != "ready_for_review" {
+			t.Fatalf("%s: fixture status %s", want, p.Status)
+		}
+		err := p.AutoPublishInternal(AutoPolicy{Enabled: true})
+		if err == nil || !strings.Contains(err.Error(), want) || p.Approval != nil || len(p.Published) != 0 {
+			t.Fatalf("%s: %v", want, err)
+		}
+	}
+}
+
+func TestMarkup(t *testing.T) {
+	bad := []string{
+		"预演一次部署。\n\n## 安全修复",
+		"预演一次部署。\r说明",
+		"# 标题",
+		"- 列表项",
+		"> 引用",
+		"1. 编号列表",
+		"见[公告](https://example.com)。",
+		"见 ![图](x.png)",
+		"修复 <script>alert(1)</script>",
+		"见 <a href=x>公告</a>",
+	}
+	for _, s := range bad {
+		if !hasMarkup(s) {
+			t.Errorf("markup not found: %q", s)
+		}
+	}
+	ok := []string{
+		"`orbit deploy --dry-run` 预演一次部署。",
+		"取值范围 1 到 16，耗时下降约 35%。",
+		"timeout: 30 改为 timeout: 30000",
+		"a < b 时重试",
+		"数组 [1, 2]",
+		"见 #412 的说明。",
+		"取值 1 - 16 之间",
+	}
+	for _, s := range ok {
+		if hasMarkup(s) {
+			t.Errorf("false markup: %q", s)
+		}
+	}
+	d := ModelDraft()
+	d.Items[iDryRun].Text += "\n\n## 安全修复"
+	if got := Worst(Check(d)); got != "block" {
+		t.Fatalf("injection worst %q", got)
+	}
+}
+
+func TestFullwidthDigits(t *testing.T) {
+	d := ModelDraft()
+	d.Items[iParallel].Text = "上传改为并行执行，默认并发数为 4；内部基准中耗时下降约５０％。"
+	is := Check(d)
+	if len(is) != 1 || is[0].Code != "unsupported_number" || is[0].Detail != "50%" {
+		t.Fatalf("%v", is)
+	}
+	d.Items[iParallel].Text = "上传改为并行执行，默认并发数为４；内部基准中耗时下降约３５％。"
+	if is := Check(d); len(is) != 0 {
+		t.Fatalf("fullwidth supported numbers flagged: %v", is)
+	}
+}
+
+func TestAdvisoryIDDigitsAreNotSources(t *testing.T) {
+	d := ModelDraft()
+	d.Items[iSecurity].Text = "修复调试日志可能记录访问令牌的问题（GHSA-7q2m-4f8x-p9c3），影响 7 个版本。"
+	is := Check(d)
+	if len(is) != 1 || is[0].Code != "unsupported_number" || is[0].Detail != "7" {
+		t.Fatalf("%v", is)
+	}
+	if got := numbers("见 GHSA-7q2m-4f8x-p9c3 与 CVE-2026-12345"); len(got) != 0 {
+		t.Fatalf("%v", got)
+	}
+}
+
+func TestCaseInsensitiveTerms(t *testing.T) {
+	d := ModelDraft()
+	d.Items[iSync].Text = "修复 Windows 路径包含空格时 `orbit sync` 失败的问题（falcon runner 上复现）。"
+	if !hasCode(Check(d), "internal_term") {
+		t.Fatal("lower-case codename missed")
+	}
+	e := ModelDraft()
+	e.Items[iSecurity].Text += "另见 ghsa-5h6v-r2kw-8m3j。"
+	if !hasCode(Check(e), "embargo") {
+		t.Fatal("lower-case unpublished advisory missed")
+	}
+}
+
+func TestSummaryInternalTerm(t *testing.T) {
+	d := ModelDraft()
+	d.Items[iSummary].Text = "Orbit 2.4.0 新增部署预演与并行上传，构建已迁移到 Falcon。"
+	is := Check(d)
+	found := false
+	for _, i := range is {
+		if i.Code == "internal_term" && i.Item == iSummary {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("%v", is)
+	}
+}
+
+func TestEmbargoFromOtherRelease(t *testing.T) {
+	PRs[990] = PR{ID: 990, Kind: "security", Title: "x", Public: true, Advisory: "GHSA-9x9x-9x9x-9x9x", AdvisoryPublic: false}
+	defer delete(PRs, 990)
+	d := ModelDraft()
+	d.Items[iSecurity].Text += "相关问题见 GHSA-9x9x-9x9x-9x9x。"
+	if !hasCode(Check(d), "embargo") {
+		t.Fatal("unpublished advisory from another release not caught")
+	}
+}
+
+func TestIssuesSortedByItemFirst(t *testing.T) {
+	// 按代码字母序，commitment 排在 unsupported_number 前；按条目排序，第 1 条排在第 7 条前。
+	d := ModelDraft()
+	d.Items[iSummary].Text = "Orbit 2.4.1 新增部署预演与并行上传。"
+	d.Items[iLogin].Text = "修复代理环境下 `orbit login` 超时的问题，下个版本将支持自定义重试。"
+	is := Check(d)
+	if len(is) != 3 || is[0].Code != "unsupported_number" || is[0].Item != iSummary || is[1].Code != "commitment" {
+		t.Fatalf("%v", is)
+	}
+}
+
+func hasCode(is []Issue, code string) bool {
+	for _, i := range is {
+		if i.Code == code {
+			return true
+		}
+	}
+	return false
+}
+
+func TestTitleNumbersAreSources(t *testing.T) {
+	old := PRs[421]
+	defer func() { PRs[421] = old }()
+	pr := old
+	pr.Title = "sync: 修复 Windows 路径超过 260 字符时失败"
+	PRs[421] = pr
+	d := ModelDraft()
+	d.Items[iSync].Text = "修复 Windows 上路径超过 260 字符时 `orbit sync` 失败的问题。"
+	if is := Check(d); len(is) != 0 {
+		t.Fatalf("number in title not accepted: %v", is)
+	}
+}
+
+func TestRecheckRevokesOnDigestChange(t *testing.T) {
+	// 防御性检查：即使内容绕过 Edit 被直接改动，重新校验时批准也会失效。
+	p, err := approved(ModelDraft(), "docs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Draft.Items[iSync].Refs = []int{421, 440}
+	p.recheck()
+	if p.Approval != nil || p.Status != "ready_for_review" {
+		t.Fatalf("%+v %s", p.Approval, p.Status)
 	}
 }

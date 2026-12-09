@@ -7,8 +7,8 @@ M = [
  ('check.go', 'v?\\d+(?:\\.\\d+)*%?', 'v?\\d+(?:\\.\\d+)*'),
  ('check.go', 'v?\\d+(?:\\.\\d+)*%?', 'v?\\d+%?'),
  ('check.go', 'strings.TrimPrefix(m, "v")', 'm'),
- ('check.go', 'return pr.Title + " " + pr.Detail + " " + pr.Advisory', 'return pr.Title + " " + pr.Advisory'),
- ('check.go', 'return pr.Title + " " + pr.Detail + " " + pr.Advisory', 'return pr.Title + " " + pr.Detail'),
+ ('check.go', '	return pr.Title + " " + pr.Detail', '	return pr.Title'),
+ ('check.go', '	return pr.Title + " " + pr.Detail', '	return pr.Detail'),
  # 版本与栏目
  ('check.go', '	if !ok {\n		add("unknown_release", "fact", -1, d.Version)\n		return out\n	}', '	if !ok {\n		return out\n	}'),
  ('check.go', '		if !known[it.Section] {\n			add("bad_section", "fact", i, it.Section)\n			continue\n		}', '		if !known[it.Section] {\n			continue\n		}'),
@@ -32,10 +32,10 @@ M = [
  ('check.go', 'it.Section == "security" && !strings.Contains(it.Text, pr.Advisory)', '!strings.Contains(it.Text, pr.Advisory)'),
  # 文字检查
  ('check.go', '			if !allowed[n] {\n				add("unsupported_number"', '			if false {\n				add("unsupported_number"'),
- ('check.go', '			if strings.Contains(it.Text, t) {\n				add("internal_term"', '			if false {\n				add("internal_term"'),
+ ('check.go', '			if containsFold(it.Text, t) {\n				add("internal_term"', '			if false {\n				add("internal_term"'),
  ('check.go', '				add("internal_term", "block", i, t)', '				add("internal_term", "fact", i, t)'),
- ('check.go', 'pr.Advisory != "" && !pr.AdvisoryPublic && strings.Contains(it.Text, pr.Advisory)', 'false'),
- ('check.go', 'pr.Advisory != "" && !pr.AdvisoryPublic && strings.Contains(it.Text, pr.Advisory)', 'pr.Advisory != "" && strings.Contains(it.Text, pr.Advisory)'),
+ ('check.go', 'pr.Advisory != "" && !pr.AdvisoryPublic && containsFold(it.Text, pr.Advisory)', 'false'),
+ ('check.go', 'pr.Advisory != "" && !pr.AdvisoryPublic && containsFold(it.Text, pr.Advisory)', 'pr.Advisory != "" && containsFold(it.Text, pr.Advisory)'),
  ('check.go', '			if strings.Contains(it.Text, c) {\n				add("commitment"', '			if false {\n				add("commitment"'),
  ('check.go', '				add("commitment", "fact", i, c)', '				add("commitment", "style", i, c)'),
  ('check.go', '			if strings.Contains(it.Text, bad) {\n				add("glossary"', '			if false {\n				add("glossary"'),
@@ -57,7 +57,7 @@ M = [
  ('check.go', 'rank := map[string]int{"style": 1, "fact": 2, "block": 3}', 'rank := map[string]int{"style": 1, "fact": 3, "block": 2}'),
  ('check.go', 'rank := map[string]int{"style": 1, "fact": 2, "block": 3}', 'rank := map[string]int{"style": 0, "fact": 2, "block": 3}'),
  # 渲染与摘要
- ('workflow.go', '	h := sha256.Sum256([]byte(Render(d)))', '	h := sha256.Sum256([]byte(d.Version))'),
+ ('workflow.go', '	h := sha256.Sum256([]byte(b.String()))', '	h := sha256.Sum256([]byte(d.Version))'),
  ('workflow.go', '			if first {\n				fmt.Fprintf(&b, "\\n## %s\\n\\n", SectionTitles[sec])', '			if true {\n				fmt.Fprintf(&b, "\\n## %s\\n\\n", SectionTitles[sec])'),
  # 提交、修改
  ('workflow.go', '	d.Items = items\n', ''),
@@ -72,8 +72,8 @@ M = [
  ('workflow.go', '	p.Editors[user] = true\n	p.Log = append(p.Log, fmt.Sprintf("删除', '	p.Log = append(p.Log, fmt.Sprintf("删除'),
  ('workflow.go', '	p.Editors[user] = true\n	p.Log = append(p.Log, fmt.Sprintf("新增', '	p.Log = append(p.Log, fmt.Sprintf("新增'),
  # 重新校验与批准失效
- ('workflow.go', '		if p.Approval.Digest != Digest(p.Draft) {\n			p.Log', '		if false {\n			p.Log'),
- ('workflow.go', '		} else if p.Status == "ready_for_review" {\n			p.Status = "approved"', '		} else if false {\n			p.Status = "approved"'),
+ ('workflow.go', '		case p.Approval.Digest != Digest(p.Draft):\n			p.revoke("内容已改动")', '		case false:\n			p.revoke("内容已改动")'),
+ ('workflow.go', '		default:\n			p.Status = "approved"', '		default:'),
  ('workflow.go', '	case "fact":\n		p.Status = "needs_fix"', '	case "fact":\n		p.Status = "ready_for_review"'),
  ('workflow.go', '	case "block":\n		p.Status = "blocked"', '	case "block":\n		p.Status = "needs_fix"'),
  # 批准
@@ -87,7 +87,7 @@ M = [
  ('workflow.go', 'Channels: append([]string(nil), channels...)}', 'Channels: channels}'),
  ('workflow.go', '		if i.Level == "style" {\n			style++', '		if true {\n			style++'),
  # 发布
- ('workflow.go', '	if p.Approval == nil {\n		return errors.New("没有有效的批准")\n	}\n	d := Digest(p.Draft)', '	if p.Approval == nil {\n		return nil\n	}\n	d := Digest(p.Draft)'),
+ ('workflow.go', '	if p.Approval == nil {\n		return errors.New("没有有效的批准")\n	}\n	if p.Status', '	if p.Approval == nil {\n		return nil\n	}\n	if p.Status'),
  ('workflow.go', '	if p.Approval.Digest != d {\n		return errors.New', '	if false {\n		return errors.New'),
  ('workflow.go', '	if !p.Approval.allows(channel) {', '	if false {'),
  ('workflow.go', '		if pub.Channel == channel && pub.Digest == d {', '		if pub.Channel == channel {'),
@@ -108,6 +108,48 @@ M = [
  ('eval.go', '			if got == want && w == "style" {', '			if got == want {'),
  ('eval.go', '			if got == want && w == s.Kind {', '			if got == want {'),
  ('eval.go', '			if got == "" {\n				det.LeftToHuman++', '			if true {\n				det.LeftToHuman++'),
+ # 第一轮复审补充：复审探针中的九个存活变异体（X2 X6 X7 X8 X9 X11 X14 X17 X30）
+ ('check.go', 'if pr.Advisory != "" && !pr.AdvisoryPublic && containsFold(it.Text, pr.Advisory) {', 'if inRel[pr.ID] && pr.Advisory != "" && !pr.AdvisoryPublic && containsFold(it.Text, pr.Advisory) {'),
+ ('check.go', '		if out[a].Item != out[b].Item {\n			return out[a].Item < out[b].Item\n		}', ''),
+ ('workflow.go', '		case p.Status != "ready_for_review":\n			p.revoke("校验不再通过")', ''),
+ ('workflow.go', '	if p.Status != "ready_for_review" && p.Status != "approved" {', '	if p.Status != "ready_for_review" {'),
+ ('workflow.go', '	if i < 0 || i >= len(p.Draft.Items) {\n		return errors.New("没有这一条")\n	}\n	it := &p.Draft.Items[i]', '	if i < 0 || i > len(p.Draft.Items) {\n		return errors.New("没有这一条")\n	}\n	it := &p.Draft.Items[i]'),
+ ('workflow.go', '	it.By = user\n', ''),
+ ('workflow.go', '	case p.Status != "ready_for_review":\n		return fmt.Errorf("当前状态 %s，转人工"', '	case p.Status != "ready_for_review" && p.Status != "approved":\n		return fmt.Errorf("当前状态 %s，转人工"'),
+ ('workflow.go', 'Publication{Channel: channel, Digest: d, By: p.Approval.By}', 'Publication{Channel: channel, Digest: d, By: "gao"}'),
+ ('check.go', '		for _, t := range InternalTerms {', '		for _, t := range InternalTerms {\n			if it.Section == "summary" {\n				break\n			}'),
+ # 第一轮复审补充：摘要覆盖栏目与依据（M1）
+ ('workflow.go', '		fmt.Fprintf(&b, "%s|%v|%q\\n", it.Section, it.Refs, it.Text)', ''),
+ ('workflow.go', '		fmt.Fprintf(&b, "%s|%v|%q\\n", it.Section, it.Refs, it.Text)', '		fmt.Fprintf(&b, "%s|%q\\n", it.Section, it.Text)'),
+ ('workflow.go', '		fmt.Fprintf(&b, "%s|%v|%q\\n", it.Section, it.Refs, it.Text)', '		fmt.Fprintf(&b, "%v|%q\\n", it.Refs, it.Text)'),
+ # 任何修改都撤销批准；发布核对状态（M1）
+ ('workflow.go', '	p.Log = append(p.Log, fmt.Sprintf("改写第 %d 条 %s：%s", i+1, user, note))\n	p.revoke("草稿被修改")', '	p.Log = append(p.Log, fmt.Sprintf("改写第 %d 条 %s：%s", i+1, user, note))'),
+ ('workflow.go', '		p.Approval = nil\n	}\n}', '	}\n}'),
+ ('workflow.go', '	if p.Status != "approved" {\n		return fmt.Errorf("当前状态 %s，不能发布", p.Status)\n	}', ''),
+ # 自动发布资格（M2）
+ ('workflow.go', '	case !Releases[p.Draft.Version].Nightly:\n		return errors.New("不是每晚构建，转人工")\n', ''),
+ ('workflow.go', '	case p.Draft.Source != "model":\n		return fmt.Errorf("来源为 %s，转人工", p.Draft.Source)\n', ''),
+ ('workflow.go', '		if it.By != "" {\n			return errors.New("含人写的条目，转人工")\n		}\n', ''),
+ ('data.go', '	"2.5.0-nightly.20261209": {Version: "2.5.0-nightly.20261209", Previous: "2.4.0", PRs: []int{445, 447}, Nightly: true},', '	"2.5.0-nightly.20261209": {Version: "2.5.0-nightly.20261209", Previous: "2.4.0", PRs: []int{445, 447}},'),
+ # 格式检查（M2）
+ ('check.go', '		if hasMarkup(it.Text) {\n			add("markup", "block", i, "")\n		}', ''),
+ ('check.go', '			add("markup", "block", i, "")', '			add("markup", "fact", i, "")'),
+ ('check.go', '	return strings.ContainsAny(s, "\\r\\n") || markupRe.MatchString(s)', '	return markupRe.MatchString(s)'),
+ ('check.go', '	return strings.ContainsAny(s, "\\r\\n") || markupRe.MatchString(s)', '	return strings.ContainsAny(s, "\\n") || markupRe.MatchString(s)'),
+ ('check.go', '`^\\s*(?:#|[-*+>]\\s|\\d+[.)]\\s)|!?\\[[^\\]]*\\]\\(|<[A-Za-z/!]`', '`^\\s*(?:#|[-*+>]\\s|\\d+[.)]\\s)|<[A-Za-z/!]`'),
+ ('check.go', '`^\\s*(?:#|[-*+>]\\s|\\d+[.)]\\s)|!?\\[[^\\]]*\\]\\(|<[A-Za-z/!]`', '`^\\s*(?:#|[-*+>]\\s|\\d+[.)]\\s)|!?\\[[^\\]]*\\]\\(`'),
+ ('check.go', '`^\\s*(?:#|[-*+>]\\s|\\d+[.)]\\s)|!?\\[[^\\]]*\\]\\(|<[A-Za-z/!]`', '`^\\s*(?:#|[-*+>]\\s)|!?\\[[^\\]]*\\]\\(|<[A-Za-z/!]`'),
+ ('check.go', '`^\\s*(?:#|[-*+>]\\s|\\d+[.)]\\s)|!?\\[[^\\]]*\\]\\(|<[A-Za-z/!]`', '`(?:#|[-*+>]\\s|\\d+[.)]\\s)|!?\\[[^\\]]*\\]\\(|<[A-Za-z/!]`'),
+ ('check.go', '`^\\s*(?:#|[-*+>]\\s|\\d+[.)]\\s)|!?\\[[^\\]]*\\]\\(|<[A-Za-z/!]`', '`^\\s*(?:#|[-*+>]\\s|\\d+[.)]\\s)|!?\\[[^\\]]*\\]\\(|<`'),
+ # 全角数字、公告编号、大小写（S1 S2 S4）
+ ('check.go', '	s = advisoryRe.ReplaceAllString(narrow(s), " ")', '	s = advisoryRe.ReplaceAllString(s, " ")'),
+ ('check.go', '	s = advisoryRe.ReplaceAllString(narrow(s), " ")', '	s = narrow(s)'),
+ ('check.go', '		case r == \'％\':\n			return \'%\'', ''),
+ ('check.go', '`(?i)GHSA(?:-[0-9a-z]{4}){3}|CVE-\\d{4}-\\d+`', '`(?i)GHSA(?:-[0-9a-z]{4}){3}`'),
+ ('check.go', '	return strings.Contains(strings.ToLower(s), strings.ToLower(sub))', '	return strings.Contains(s, sub)'),
+ # 依据编号复制（S3）
+ ('workflow.go', '		it.Refs = append([]int(nil), refs...)', '		it.Refs = refs'),
+ ('workflow.go', '	it.By = user\n	it.Refs = append([]int(nil), it.Refs...)', '	it.By = user'),
 ]
 fails = 0
 for i, (f, old, new) in enumerate(M, 1):

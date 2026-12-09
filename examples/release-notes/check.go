@@ -44,9 +44,28 @@ func (i Issue) String() string {
 
 var numRe = regexp.MustCompile(`v?\d+(?:\.\d+)*%?`)
 
-// numbers 取出文字中的数字记号：版本号、整数、小数、百分比。前缀 v 去掉。
+// advisoryRe 匹配安全公告与漏洞编号。编号是标识，其中的数字不作为数字出处。
+var advisoryRe = regexp.MustCompile(`(?i)GHSA(?:-[0-9a-z]{4}){3}|CVE-\d{4}-\d+`)
+
+// narrow 把全角数字、全角百分号与全角句点换成半角，中文排版里的“５０％”与“50%”按同一个记号比较。
+func narrow(s string) string {
+	return strings.Map(func(r rune) rune {
+		switch {
+		case r >= '０' && r <= '９':
+			return '0' + (r - '０')
+		case r == '％':
+			return '%'
+		case r == '．':
+			return '.'
+		}
+		return r
+	}, s)
+}
+
+// numbers 取出文字中的数字记号：版本号、整数、小数、百分比。先换成半角、去掉公告编号，再去掉前缀 v。
 func numbers(s string) []string {
 	var out []string
+	s = advisoryRe.ReplaceAllString(narrow(s), " ")
 	for _, m := range numRe.FindAllString(s, -1) {
 		out = append(out, strings.TrimPrefix(m, "v"))
 	}
@@ -55,7 +74,20 @@ func numbers(s string) []string {
 
 // facts 是一条变更记录里可以被引用的全部文字。
 func facts(pr PR) string {
-	return pr.Title + " " + pr.Detail + " " + pr.Advisory
+	return pr.Title + " " + pr.Detail
+}
+
+// markupRe 匹配会改变渲染结构的写法：行首的标题、列表、引用标记，Markdown 链接与图片，HTML 标签。
+var markupRe = regexp.MustCompile(`^\s*(?:#|[-*+>]\s|\d+[.)]\s)|!?\[[^\]]*\]\(|<[A-Za-z/!]`)
+
+// hasMarkup 判断条目文字是否不是单行纯文本。行内代码（反引号）允许使用。
+func hasMarkup(s string) bool {
+	return strings.ContainsAny(s, "\r\n") || markupRe.MatchString(s)
+}
+
+// containsFold 不区分大小写地查找子串。
+func containsFold(s, sub string) bool {
+	return strings.Contains(strings.ToLower(s), strings.ToLower(sub))
 }
 
 // Check 对草稿做系统校验，只检查能用确定规则判断的内容：
@@ -93,6 +125,10 @@ func Check(d Draft) []Issue {
 		}
 		if len(it.Refs) == 0 {
 			add("no_ref", "fact", i, "")
+		}
+		// 条目文字只能是单行纯文本：换行、标题、列表、链接与 HTML 会伪造栏目或引入外部链接。
+		if hasMarkup(it.Text) {
+			add("markup", "block", i, "")
 		}
 		allowed := map[string]bool{}
 		for _, n := range numbers(rel.Version + " " + rel.Previous) {
@@ -135,12 +171,12 @@ func Check(d Draft) []Issue {
 			}
 		}
 		for _, t := range InternalTerms {
-			if strings.Contains(it.Text, t) {
+			if containsFold(it.Text, t) {
 				add("internal_term", "block", i, t)
 			}
 		}
 		for _, pr := range PRs {
-			if pr.Advisory != "" && !pr.AdvisoryPublic && strings.Contains(it.Text, pr.Advisory) {
+			if pr.Advisory != "" && !pr.AdvisoryPublic && containsFold(it.Text, pr.Advisory) {
 				add("embargo", "block", i, pr.Advisory)
 			}
 		}

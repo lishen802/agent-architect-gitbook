@@ -38,9 +38,16 @@ func Render(d Draft) string {
 	return b.String()
 }
 
-// Digest 是渲染结果的摘要。任何一个字的改动都会改变摘要。
+// Digest 是批准所针对内容的摘要：渲染结果，加上每条的栏目、依据编号与文字。
+// 文字不变、只改依据编号，摘要同样会变。
 func Digest(d Draft) string {
-	h := sha256.Sum256([]byte(Render(d)))
+	var b strings.Builder
+	b.WriteString(Render(d))
+	b.WriteString("\n--\n")
+	for _, it := range d.Items {
+		fmt.Fprintf(&b, "%s|%v|%q\n", it.Section, it.Refs, it.Text)
+	}
+	h := sha256.Sum256([]byte(b.String()))
 	return hex.EncodeToString(h[:])[:16]
 }
 
@@ -99,7 +106,15 @@ func Submit(d Draft, submitter string) (*Package, error) {
 	return p, nil
 }
 
-// recheck 重新校验，并让与当前摘要不一致的批准失效。
+// revoke 撤销现有批准。任何修改都调用它：即使改动前后内容相同，修改人也已变成“改过草稿的人”。
+func (p *Package) revoke(reason string) {
+	if p.Approval != nil {
+		p.Log = append(p.Log, fmt.Sprintf("%s，%s 的批准失效", reason, p.Approval.By))
+		p.Approval = nil
+	}
+}
+
+// recheck 重新校验；批准与当前摘要不一致，或校验不再通过时，批准失效。
 func (p *Package) recheck() {
 	p.Issues = Check(p.Draft)
 	switch Worst(p.Issues) {
@@ -111,10 +126,12 @@ func (p *Package) recheck() {
 		p.Status = "ready_for_review"
 	}
 	if p.Approval != nil {
-		if p.Approval.Digest != Digest(p.Draft) {
-			p.Log = append(p.Log, fmt.Sprintf("内容已改动，%s 的批准失效", p.Approval.By))
-			p.Approval = nil
-		} else if p.Status == "ready_for_review" {
+		switch {
+		case p.Approval.Digest != Digest(p.Draft):
+			p.revoke("内容已改动")
+		case p.Status != "ready_for_review":
+			p.revoke("校验不再通过")
+		default:
 			p.Status = "approved"
 		}
 	}
@@ -143,10 +160,11 @@ func (p *Package) Edit(user string, i int, text string, refs []int, note string)
 	it := &p.Draft.Items[i]
 	it.Text, it.By = text, user
 	if refs != nil {
-		it.Refs = refs
+		it.Refs = append([]int(nil), refs...)
 	}
 	p.Editors[user] = true
 	p.Log = append(p.Log, fmt.Sprintf("改写第 %d 条 %s：%s", i+1, user, note))
+	p.revoke("草稿被修改")
 	p.recheck()
 	return nil
 }
@@ -162,6 +180,7 @@ func (p *Package) Remove(user string, i int, note string) error {
 	p.Draft.Items = append(p.Draft.Items[:i], p.Draft.Items[i+1:]...)
 	p.Editors[user] = true
 	p.Log = append(p.Log, fmt.Sprintf("删除第 %d 条 %s：%s", i+1, user, note))
+	p.revoke("草稿被修改")
 	p.recheck()
 	return nil
 }
@@ -172,9 +191,11 @@ func (p *Package) Add(user string, it Item, note string) error {
 		return err
 	}
 	it.By = user
+	it.Refs = append([]int(nil), it.Refs...)
 	p.Draft.Items = append(p.Draft.Items, it)
 	p.Editors[user] = true
 	p.Log = append(p.Log, fmt.Sprintf("新增第 %d 条 %s：%s", len(p.Draft.Items), user, note))
+	p.revoke("草稿被修改")
 	p.recheck()
 	return nil
 }
@@ -216,11 +237,14 @@ func (p *Package) Approve(user, digest string, channels []string) error {
 	return nil
 }
 
-// Publish 由发布服务执行。它只认批准记录：批准存在、摘要一致、渠道在批准范围内。
+// Publish 由发布服务执行，做四项核对：批准存在、状态为已批准、摘要一致、渠道在批准范围内。
 // 同一摘要向同一渠道重复请求时不再发送。
 func (p *Package) Publish(channel string) error {
 	if p.Approval == nil {
 		return errors.New("没有有效的批准")
+	}
+	if p.Status != "approved" {
+		return fmt.Errorf("当前状态 %s，不能发布", p.Status)
 	}
 	d := Digest(p.Draft)
 	if p.Approval.Digest != d {
@@ -245,19 +269,26 @@ type AutoPolicy struct {
 	Enabled bool
 }
 
-// AutoPublishInternal 在全部条件满足时，以 policy 名义批准并发布到 internal：
-// 规则已开启；没有 block 与 fact 问题；没有人工改动；不含安全修复条目。
-// 对外渠道仍须发布负责人批准。
+// AutoPublishInternal 在六项条件同时满足时，以 policy 名义批准并发布到 internal：
+// 规则已开启；状态为待审阅（没有 block 与 fact 问题，也没有已有的批准）；版本是每晚构建；
+// 草稿由模型生成；没有人写过或改过任何条目；不含安全修复条目。对外渠道仍须发布负责人批准。
 func (p *Package) AutoPublishInternal(pol AutoPolicy) error {
 	switch {
 	case !pol.Enabled:
 		return errors.New("自动发布未开启")
 	case p.Status != "ready_for_review":
 		return fmt.Errorf("当前状态 %s，转人工", p.Status)
+	case !Releases[p.Draft.Version].Nightly:
+		return errors.New("不是每晚构建，转人工")
+	case p.Draft.Source != "model":
+		return fmt.Errorf("来源为 %s，转人工", p.Draft.Source)
 	case len(p.Editors) > 0:
 		return errors.New("草稿有人工改动，转人工")
 	}
 	for _, it := range p.Draft.Items {
+		if it.By != "" {
+			return errors.New("含人写的条目，转人工")
+		}
 		if it.Section == "security" {
 			return errors.New("含安全修复条目，转人工")
 		}

@@ -9,6 +9,7 @@ type Release struct {
 	Version  string
 	Previous string
 	PRs      []int
+	Nightly  bool // 每晚构建；第二阶段的自动发布只处理这类版本
 }
 
 // PR 是一条已合并的变更记录。Kind 取 feature、fix、breaking、security、internal。
@@ -35,6 +36,7 @@ var PRs = map[int]PR{
 	436: {ID: 436, Kind: "internal", Title: "ci: 构建迁移到 Falcon runner", Public: false},
 	445: {ID: 445, Kind: "feature", Title: "status: 新增 --json 输出", Detail: "orbit status --json 输出机器可读结果", Public: true},
 	447: {ID: 447, Kind: "fix", Title: "deploy: 修复回滚时遗漏环境变量", Public: true},
+	449: {ID: 449, Kind: "security", Title: "auth: 令牌刷新失败时清除本地缓存", Public: true, Advisory: "GHSA-2w8r-6q4m-c7x5", AdvisoryPublic: true},
 	440: {ID: 440, Kind: "fix", Title: "login: 代理环境下超时重试", Detail: "超时 30 秒后重试一次", Public: true},
 }
 
@@ -42,7 +44,8 @@ var Releases = map[string]Release{
 	"2.3.2": {Version: "2.3.2", Previous: "2.3.1", PRs: []int{401}},
 	"2.4.0": {Version: "2.4.0", Previous: "2.3.2", PRs: []int{412, 418, 421, 425, 430, 433, 436, 440}},
 	// 每晚构建，第二阶段的内部更新日志使用。
-	"2.5.0-nightly.20261209": {Version: "2.5.0-nightly.20261209", Previous: "2.4.0", PRs: []int{445, 447}},
+	"2.5.0-nightly.20261209": {Version: "2.5.0-nightly.20261209", Previous: "2.4.0", PRs: []int{445, 447}, Nightly: true},
+	"2.5.0-nightly.20261210": {Version: "2.5.0-nightly.20261210", Previous: "2.5.0-nightly.20261209", PRs: []int{449}, Nightly: true},
 }
 
 // SectionKinds 规定每个栏目可以引用哪类变更。summary 可引用任何可公开的变更。

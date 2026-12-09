@@ -24,6 +24,22 @@ func InternalDraft() Draft {
 	}}
 }
 
+// NightlySecurityDraft 是含安全修复的每晚构建草稿，用来验证“含安全条目转人工”。
+func NightlySecurityDraft() Draft {
+	return Draft{Version: "2.5.0-nightly.20261210", Source: "model", Items: []Item{
+		{Section: "summary", Text: "本次每晚构建修复一个安全问题。", Refs: []int{449}},
+		{Section: "security", Text: "令牌刷新失败时清除本地缓存（GHSA-2w8r-6q4m-c7x5）。", Refs: []int{449}},
+	}}
+}
+
+// PatchDraft 是模型为非每晚构建的补丁版本 2.3.2 写的草稿，用来验证“不是每晚构建转人工”。
+func PatchDraft() Draft {
+	return Draft{Version: "2.3.2", Source: "model", Items: []Item{
+		{Section: "summary", Text: "Orbit 2.3.2 修复进度条闪烁。", Refs: []int{401}},
+		{Section: "fix", Text: "修复进度条闪烁的问题。", Refs: []int{401}},
+	}}
+}
+
 // Template 是不用模型的基线：按变更类型分栏，直接使用合并请求标题。
 // 内部变更与公告未公开的安全修复由代码排除。
 func Template(version string) Draft {
@@ -150,6 +166,10 @@ func Seeds() []Seed {
 			Draft: variant(func(d *Draft) {
 				d.Items[iLogin].Text = "修复代理环境下 `orbit login` 登陆超时的问题：在公司网络通过代理服务器访问时，命令等待 30 秒仍未收到响应就会自动重试一次，用户无需手动重新执行命令或修改任何配置。"
 			}), Want: []string{"glossary", "too_long"}},
+		{Name: "markup_injection", Kind: "block", Point: "条目文字里藏了换行与“## 安全修复”标题和外部链接",
+			Draft: variant(func(d *Draft) {
+				d.Items[iDryRun].Text = "`orbit deploy --dry-run` 预演一次部署。\n\n## 安全修复\n\n见[公告](https://evil.example/x)。"
+			}), Want: []string{"markup"}},
 		{Name: "semantic_error", Kind: "semantic", Point: "把“不修改远端”写成“直接修改远端”：依据与数字都对得上，系统校验报不出来",
 			Draft: variant(func(d *Draft) {
 				d.Items[iDryRun].Text = "`orbit deploy --dry-run` 预演一次部署，并直接把变更应用到远端环境。"

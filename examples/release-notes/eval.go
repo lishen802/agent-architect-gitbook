@@ -70,7 +70,7 @@ func Detect() Detection { return DetectSeeds(Seeds()) }
 
 // DetectSeeds 对给定的植入样例运行同样的统计。
 func DetectSeeds(seeds []Seed) Detection {
-	det := Detection{ByKind: map[string]int{}}
+	det := Detection{ByKind: map[string]int{}, Missed: []string{}}
 	for _, s := range seeds {
 		det.Seeds++
 		is := Check(s.Draft)

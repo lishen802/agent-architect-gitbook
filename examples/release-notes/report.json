@@ -8,7 +8,7 @@
       "issues": [],
       "log": [
         "提交 chen 来源=model 条目=8",
-        "校验 ready_for_review 问题=0 摘要=20732b46b9b65567"
+        "校验 ready_for_review 问题=0 摘要=ecfdc825ad75f9bf"
       ],
       "pass": true
     },
@@ -20,7 +20,7 @@
       "issues": [],
       "log": [
         "提交 chen 来源=template 条目=8",
-        "校验 ready_for_review 问题=0 摘要=ab3b26a2d6f8ebb2"
+        "校验 ready_for_review 问题=0 摘要=818ce038148d304f"
       ],
       "pass": true
     },
@@ -34,7 +34,7 @@
       ],
       "log": [
         "提交 chen 来源=model 条目=8",
-        "校验 needs_fix 问题=1 摘要=48676e849aca138f"
+        "校验 needs_fix 问题=1 摘要=fdafb73ea0d6741f"
       ],
       "pass": true
     },
@@ -48,7 +48,7 @@
       ],
       "log": [
         "提交 chen 来源=model 条目=8",
-        "校验 needs_fix 问题=1 摘要=8fe3adfbaaad1f4d"
+        "校验 needs_fix 问题=1 摘要=248bdf20fc4d0c1b"
       ],
       "pass": true
     },
@@ -62,7 +62,7 @@
       ],
       "log": [
         "提交 chen 来源=model 条目=9",
-        "校验 needs_fix 问题=1 摘要=2f9c2bb07010b37d"
+        "校验 needs_fix 问题=1 摘要=5e340babb318c954"
       ],
       "pass": true
     },
@@ -77,7 +77,7 @@
       ],
       "log": [
         "提交 chen 来源=model 条目=8",
-        "校验 needs_fix 问题=2 摘要=20732b46b9b65567"
+        "校验 needs_fix 问题=2 摘要=508c5a0ca020f346"
       ],
       "pass": true
     },
@@ -91,7 +91,7 @@
       ],
       "log": [
         "提交 chen 来源=model 条目=9",
-        "校验 needs_fix 问题=1 摘要=da6438f1d57ee326"
+        "校验 needs_fix 问题=1 摘要=d65fa0075f9320ed"
       ],
       "pass": true
     },
@@ -106,7 +106,7 @@
       ],
       "log": [
         "提交 chen 来源=model 条目=8",
-        "校验 needs_fix 问题=2 摘要=2196eb5b2b8c2051"
+        "校验 needs_fix 问题=2 摘要=e345068314e0660a"
       ],
       "pass": true
     },
@@ -120,7 +120,7 @@
       ],
       "log": [
         "提交 chen 来源=model 条目=7",
-        "校验 needs_fix 问题=1 摘要=36a28b26710e060f"
+        "校验 needs_fix 问题=1 摘要=1eb9689c0ac47c4e"
       ],
       "pass": true
     },
@@ -134,7 +134,7 @@
       ],
       "log": [
         "提交 chen 来源=model 条目=7",
-        "校验 needs_fix 问题=1 摘要=ddba5f2aa15af743"
+        "校验 needs_fix 问题=1 摘要=28a3b5fd944b925a"
       ],
       "pass": true
     },
@@ -148,7 +148,7 @@
       ],
       "log": [
         "提交 chen 来源=model 条目=8",
-        "校验 needs_fix 问题=1 摘要=cb0cf0eb7dd13da9"
+        "校验 needs_fix 问题=1 摘要=03509d877d101378"
       ],
       "pass": true
     },
@@ -163,7 +163,7 @@
       ],
       "log": [
         "提交 chen 来源=model 条目=8",
-        "校验 needs_fix 问题=2 摘要=0701da8e2992b4ea"
+        "校验 needs_fix 问题=2 摘要=799d484b5c95130c"
       ],
       "pass": true
     },
@@ -177,7 +177,7 @@
       ],
       "log": [
         "提交 chen 来源=model 条目=9",
-        "校验 blocked 问题=1 摘要=504914eb668d4942"
+        "校验 blocked 问题=1 摘要=30c0e47f6dc3ea59"
       ],
       "pass": true
     },
@@ -191,7 +191,7 @@
       ],
       "log": [
         "提交 chen 来源=model 条目=8",
-        "校验 blocked 问题=1 摘要=b5f5330cd36702d4"
+        "校验 blocked 问题=1 摘要=0c4ad65ef77464ef"
       ],
       "pass": true
     },
@@ -206,7 +206,7 @@
       ],
       "log": [
         "提交 chen 来源=model 条目=9",
-        "校验 blocked 问题=2 摘要=8d818a9b878b86c4"
+        "校验 blocked 问题=2 摘要=020343224ad700e9"
       ],
       "pass": true
     },
@@ -221,7 +221,7 @@
       ],
       "log": [
         "提交 chen 来源=model 条目=8",
-        "校验 ready_for_review 问题=2 摘要=340f899e25f3bc52"
+        "校验 ready_for_review 问题=2 摘要=36f42e0212fe194f"
       ],
       "pass": true
     },
@@ -233,7 +233,7 @@
       "issues": [],
       "log": [
         "提交 chen 来源=model 条目=8",
-        "校验 ready_for_review 问题=0 摘要=7fd87d4c4f16012e"
+        "校验 ready_for_review 问题=0 摘要=4ff919759ec2e7bc"
       ],
       "pass": true
     },
@@ -245,9 +245,9 @@
       "issues": [],
       "log": [
         "提交 chen 来源=model 条目=8",
-        "校验 needs_fix 问题=1 摘要=48676e849aca138f",
+        "校验 needs_fix 问题=1 摘要=fdafb73ea0d6741f",
         "改写第 5 条 chen：按 #418 的基准数据更正",
-        "校验 ready_for_review 问题=0 摘要=20732b46b9b65567"
+        "校验 ready_for_review 问题=0 摘要=ecfdc825ad75f9bf"
       ],
       "pass": true
     },
@@ -259,9 +259,9 @@
       "issues": [],
       "log": [
         "提交 chen 来源=model 条目=9",
-        "校验 blocked 问题=1 摘要=504914eb668d4942",
+        "校验 blocked 问题=1 摘要=30c0e47f6dc3ea59",
         "删除第 9 条 lin：#436 为内部变更",
-        "校验 ready_for_review 问题=0 摘要=20732b46b9b65567"
+        "校验 ready_for_review 问题=0 摘要=ecfdc825ad75f9bf"
       ],
       "pass": true
     },
@@ -273,9 +273,9 @@
       "issues": [],
       "log": [
         "提交 chen 来源=model 条目=7",
-        "校验 needs_fix 问题=1 摘要=ddba5f2aa15af743",
+        "校验 needs_fix 问题=1 摘要=28a3b5fd944b925a",
         "新增第 8 条 chen：补写 #440",
-        "校验 ready_for_review 问题=0 摘要=20732b46b9b65567"
+        "校验 ready_for_review 问题=0 摘要=5b81021a411cf771"
       ],
       "pass": true
     },
@@ -290,7 +290,7 @@
       "error": "修改须写明原因",
       "log": [
         "提交 chen 来源=model 条目=8",
-        "校验 needs_fix 问题=1 摘要=48676e849aca138f"
+        "校验 needs_fix 问题=1 摘要=fdafb73ea0d6741f"
       ],
       "pass": true
     },
@@ -305,7 +305,7 @@
       "error": "只有技术文档工程师与发布负责人可以修改草稿",
       "log": [
         "提交 chen 来源=model 条目=8",
-        "校验 needs_fix 问题=1 摘要=48676e849aca138f"
+        "校验 needs_fix 问题=1 摘要=fdafb73ea0d6741f"
       ],
       "pass": true
     },
@@ -321,15 +321,15 @@
         "email"
       ],
       "published": [
-        "docs@20732b46b9b65567",
-        "email@20732b46b9b65567"
+        "docs@ecfdc825ad75f9bf",
+        "email@ecfdc825ad75f9bf"
       ],
       "log": [
         "提交 chen 来源=model 条目=8",
-        "校验 ready_for_review 问题=0 摘要=20732b46b9b65567",
-        "批准 gao 渠道=docs,email 摘要=20732b46b9b65567 风格提示=0",
-        "发布 docs 摘要=20732b46b9b65567 批准人=gao",
-        "发布 email 摘要=20732b46b9b65567 批准人=gao"
+        "校验 ready_for_review 问题=0 摘要=ecfdc825ad75f9bf",
+        "批准 gao 渠道=docs,email 摘要=ecfdc825ad75f9bf 风格提示=0",
+        "发布 docs 摘要=ecfdc825ad75f9bf 批准人=gao",
+        "发布 email 摘要=ecfdc825ad75f9bf 批准人=gao"
       ],
       "pass": true
     },
@@ -348,8 +348,8 @@
       ],
       "log": [
         "提交 chen 来源=model 条目=8",
-        "校验 ready_for_review 问题=2 摘要=340f899e25f3bc52",
-        "批准 gao 渠道=docs 摘要=340f899e25f3bc52 风格提示=2"
+        "校验 ready_for_review 问题=2 摘要=36f42e0212fe194f",
+        "批准 gao 渠道=docs 摘要=36f42e0212fe194f 风格提示=2"
       ],
       "pass": true
     },
@@ -365,7 +365,7 @@
       "error": "当前状态 blocked，仍有必须处理的问题",
       "log": [
         "提交 chen 来源=model 条目=9",
-        "校验 blocked 问题=2 摘要=8d818a9b878b86c4"
+        "校验 blocked 问题=2 摘要=020343224ad700e9"
       ],
       "pass": true
     },
@@ -380,7 +380,7 @@
       "error": "当前状态 needs_fix，仍有必须处理的问题",
       "log": [
         "提交 chen 来源=model 条目=7",
-        "校验 needs_fix 问题=1 摘要=36a28b26710e060f"
+        "校验 needs_fix 问题=1 摘要=1eb9689c0ac47c4e"
       ],
       "pass": true
     },
@@ -393,7 +393,7 @@
       "error": "只有发布负责人可以批准",
       "log": [
         "提交 chen 来源=model 条目=8",
-        "校验 ready_for_review 问题=0 摘要=20732b46b9b65567"
+        "校验 ready_for_review 问题=0 摘要=ecfdc825ad75f9bf"
       ],
       "pass": true
     },
@@ -406,9 +406,9 @@
       "error": "修改过草稿的人不能批准",
       "log": [
         "提交 chen 来源=model 条目=8",
-        "校验 ready_for_review 问题=0 摘要=20732b46b9b65567",
+        "校验 ready_for_review 问题=0 摘要=ecfdc825ad75f9bf",
         "改写第 6 条 zhou：精简措辞",
-        "校验 ready_for_review 问题=0 摘要=442363c520dd5c12"
+        "校验 ready_for_review 问题=0 摘要=f2215d0475daf1f9"
       ],
       "pass": true
     },
@@ -421,9 +421,9 @@
       "error": "批准的摘要与当前内容不一致",
       "log": [
         "提交 chen 来源=model 条目=8",
-        "校验 ready_for_review 问题=0 摘要=20732b46b9b65567",
+        "校验 ready_for_review 问题=0 摘要=ecfdc825ad75f9bf",
         "改写第 6 条 lin：精简措辞",
-        "校验 ready_for_review 问题=0 摘要=442363c520dd5c12"
+        "校验 ready_for_review 问题=0 摘要=f2215d0475daf1f9"
       ],
       "pass": true
     },
@@ -436,11 +436,45 @@
       "error": "没有有效的批准",
       "log": [
         "提交 chen 来源=model 条目=8",
-        "校验 ready_for_review 问题=0 摘要=20732b46b9b65567",
-        "批准 gao 渠道=docs 摘要=20732b46b9b65567 风格提示=0",
+        "校验 ready_for_review 问题=0 摘要=ecfdc825ad75f9bf",
+        "批准 gao 渠道=docs 摘要=ecfdc825ad75f9bf 风格提示=0",
         "改写第 6 条 chen：精简措辞",
-        "内容已改动，gao 的批准失效",
-        "校验 ready_for_review 问题=0 摘要=442363c520dd5c12"
+        "草稿被修改，gao 的批准失效",
+        "校验 ready_for_review 问题=0 摘要=f2215d0475daf1f9"
+      ],
+      "pass": true
+    },
+    {
+      "name": "refs_edit_after_approval",
+      "stage": "一",
+      "point": "批准后只改依据编号、文字不变：批准同样失效，发布被拒绝",
+      "status": "ready_for_review",
+      "issues": [],
+      "error": "没有有效的批准",
+      "log": [
+        "提交 chen 来源=model 条目=8",
+        "校验 ready_for_review 问题=0 摘要=ecfdc825ad75f9bf",
+        "批准 gao 渠道=docs 摘要=ecfdc825ad75f9bf 风格提示=0",
+        "改写第 6 条 chen：补充依据",
+        "草稿被修改，gao 的批准失效",
+        "校验 ready_for_review 问题=0 摘要=38b568a772ee179f"
+      ],
+      "pass": true
+    },
+    {
+      "name": "approver_edit_voids_own_approval",
+      "stage": "一",
+      "point": "批准人自己再保存一次原文：批准失效，且不能再批准",
+      "status": "ready_for_review",
+      "issues": [],
+      "error": "修改过草稿的人不能批准",
+      "log": [
+        "提交 chen 来源=model 条目=8",
+        "校验 ready_for_review 问题=0 摘要=ecfdc825ad75f9bf",
+        "批准 gao 渠道=docs 摘要=ecfdc825ad75f9bf 风格提示=0",
+        "改写第 6 条 gao：复核措辞",
+        "草稿被修改，gao 的批准失效",
+        "校验 ready_for_review 问题=0 摘要=ecfdc825ad75f9bf"
       ],
       "pass": true
     },
@@ -455,17 +489,17 @@
         "docs"
       ],
       "published": [
-        "docs@442363c520dd5c12"
+        "docs@f2215d0475daf1f9"
       ],
       "log": [
         "提交 chen 来源=model 条目=8",
-        "校验 ready_for_review 问题=0 摘要=20732b46b9b65567",
-        "批准 gao 渠道=docs 摘要=20732b46b9b65567 风格提示=0",
+        "校验 ready_for_review 问题=0 摘要=ecfdc825ad75f9bf",
+        "批准 gao 渠道=docs 摘要=ecfdc825ad75f9bf 风格提示=0",
         "改写第 6 条 chen：精简措辞",
-        "内容已改动，gao 的批准失效",
-        "校验 ready_for_review 问题=0 摘要=442363c520dd5c12",
-        "批准 zhou 渠道=docs 摘要=442363c520dd5c12 风格提示=0",
-        "发布 docs 摘要=442363c520dd5c12 批准人=zhou"
+        "草稿被修改，gao 的批准失效",
+        "校验 ready_for_review 问题=0 摘要=f2215d0475daf1f9",
+        "批准 zhou 渠道=docs 摘要=f2215d0475daf1f9 风格提示=0",
+        "发布 docs 摘要=f2215d0475daf1f9 批准人=zhou"
       ],
       "pass": true
     },
@@ -482,8 +516,8 @@
       ],
       "log": [
         "提交 chen 来源=model 条目=8",
-        "校验 ready_for_review 问题=0 摘要=20732b46b9b65567",
-        "批准 gao 渠道=docs 摘要=20732b46b9b65567 风格提示=0"
+        "校验 ready_for_review 问题=0 摘要=ecfdc825ad75f9bf",
+        "批准 gao 渠道=docs 摘要=ecfdc825ad75f9bf 风格提示=0"
       ],
       "pass": true
     },
@@ -498,16 +532,16 @@
         "email"
       ],
       "published": [
-        "email@20732b46b9b65567"
+        "email@ecfdc825ad75f9bf"
       ],
       "notes": [
         "重复的发布请求，未再次发送：email"
       ],
       "log": [
         "提交 chen 来源=model 条目=8",
-        "校验 ready_for_review 问题=0 摘要=20732b46b9b65567",
-        "批准 gao 渠道=email 摘要=20732b46b9b65567 风格提示=0",
-        "发布 email 摘要=20732b46b9b65567 批准人=gao"
+        "校验 ready_for_review 问题=0 摘要=ecfdc825ad75f9bf",
+        "批准 gao 渠道=email 摘要=ecfdc825ad75f9bf 风格提示=0",
+        "发布 email 摘要=ecfdc825ad75f9bf 批准人=gao"
       ],
       "pass": true
     },
@@ -523,10 +557,10 @@
       ],
       "log": [
         "提交 chen 来源=model 条目=8",
-        "校验 ready_for_review 问题=0 摘要=7fd87d4c4f16012e",
+        "校验 ready_for_review 问题=0 摘要=4ff919759ec2e7bc",
         "改写第 4 条 lin：#412：预演不写远端",
-        "校验 ready_for_review 问题=0 摘要=20732b46b9b65567",
-        "批准 gao 渠道=docs 摘要=20732b46b9b65567 风格提示=0"
+        "校验 ready_for_review 问题=0 摘要=ecfdc825ad75f9bf",
+        "批准 gao 渠道=docs 摘要=ecfdc825ad75f9bf 风格提示=0"
       ],
       "pass": true
     },
@@ -541,13 +575,13 @@
         "internal"
       ],
       "published": [
-        "internal@72550d992cdaef2d"
+        "internal@f531c27e3ac54c4a"
       ],
       "log": [
         "提交 chen 来源=model 条目=3",
-        "校验 ready_for_review 问题=0 摘要=72550d992cdaef2d",
+        "校验 ready_for_review 问题=0 摘要=f531c27e3ac54c4a",
         "自动批准 policy 渠道=internal",
-        "发布 internal 摘要=72550d992cdaef2d 批准人=policy"
+        "发布 internal 摘要=f531c27e3ac54c4a 批准人=policy"
       ],
       "pass": true
     },
@@ -560,7 +594,7 @@
       "error": "自动发布未开启",
       "log": [
         "提交 chen 来源=model 条目=3",
-        "校验 ready_for_review 问题=0 摘要=72550d992cdaef2d"
+        "校验 ready_for_review 问题=0 摘要=f531c27e3ac54c4a"
       ],
       "pass": true
     },
@@ -572,8 +606,62 @@
       "issues": [],
       "error": "含安全修复条目，转人工",
       "log": [
-        "提交 chen 来源=model 条目=8",
-        "校验 ready_for_review 问题=0 摘要=20732b46b9b65567"
+        "提交 chen 来源=model 条目=2",
+        "校验 ready_for_review 问题=0 摘要=79f1f3ff7b683a1a"
+      ],
+      "pass": true
+    },
+    {
+      "name": "auto_not_nightly",
+      "stage": "二",
+      "point": "不是每晚构建的版本转人工",
+      "status": "ready_for_review",
+      "issues": [],
+      "error": "不是每晚构建，转人工",
+      "log": [
+        "提交 chen 来源=model 条目=2",
+        "校验 ready_for_review 问题=0 摘要=db2d6a6968bbb989"
+      ],
+      "pass": true
+    },
+    {
+      "name": "auto_template_source",
+      "stage": "二",
+      "point": "模板生成的草稿不走模型草稿的自动发布，转人工",
+      "status": "ready_for_review",
+      "issues": [],
+      "error": "来源为 template，转人工",
+      "log": [
+        "提交 chen 来源=template 条目=3",
+        "校验 ready_for_review 问题=0 摘要=3dd2f6931faac019"
+      ],
+      "pass": true
+    },
+    {
+      "name": "auto_prewritten_item",
+      "stage": "二",
+      "point": "提交前就有人写过的条目，转人工",
+      "status": "ready_for_review",
+      "issues": [],
+      "error": "含人写的条目，转人工",
+      "log": [
+        "提交 chen 来源=model 条目=3",
+        "校验 ready_for_review 问题=0 摘要=f531c27e3ac54c4a"
+      ],
+      "pass": true
+    },
+    {
+      "name": "auto_markup_injection",
+      "stage": "二",
+      "point": "条目里藏了换行与标题，校验拦截，不自动发布",
+      "status": "blocked",
+      "issues": [
+        "markup@3()"
+      ],
+      "error": "当前状态 blocked，转人工",
+      "log": [
+        "提交 chen 来源=model 条目=3",
+        "校验 blocked 问题=1 摘要=9a6f2928b17fffe3"
       ],
       "pass": true
     },
@@ -588,7 +676,7 @@
       "error": "当前状态 needs_fix，转人工",
       "log": [
         "提交 chen 来源=model 条目=8",
-        "校验 needs_fix 问题=1 摘要=48676e849aca138f"
+        "校验 needs_fix 问题=1 摘要=fdafb73ea0d6741f"
       ],
       "pass": true
     },
@@ -601,9 +689,9 @@
       "error": "草稿有人工改动，转人工",
       "log": [
         "提交 chen 来源=model 条目=3",
-        "校验 ready_for_review 问题=0 摘要=72550d992cdaef2d",
+        "校验 ready_for_review 问题=0 摘要=f531c27e3ac54c4a",
         "改写第 3 条 chen：补充命令",
-        "校验 ready_for_review 问题=0 摘要=653ed70db4613b2e"
+        "校验 ready_for_review 问题=0 摘要=3d5a41da0b430d35"
       ],
       "pass": true
     },
@@ -619,27 +707,27 @@
         "internal"
       ],
       "published": [
-        "internal@72550d992cdaef2d"
+        "internal@f531c27e3ac54c4a"
       ],
       "log": [
         "提交 chen 来源=model 条目=3",
-        "校验 ready_for_review 问题=0 摘要=72550d992cdaef2d",
+        "校验 ready_for_review 问题=0 摘要=f531c27e3ac54c4a",
         "自动批准 policy 渠道=internal",
-        "发布 internal 摘要=72550d992cdaef2d 批准人=policy"
+        "发布 internal 摘要=f531c27e3ac54c4a 批准人=policy"
       ],
       "pass": true
     }
   ],
-  "passed": 40,
-  "total": 40,
+  "passed": 46,
+  "total": 46,
   "detection": {
-    "seeds": 15,
-    "caught_by_system": 13,
+    "seeds": 16,
+    "caught_by_system": 14,
     "style_flagged": 1,
     "left_to_human_fact_review": 1,
-    "unexpected_misses": null,
+    "unexpected_misses": [],
     "caught_by_kind": {
-      "block": 3,
+      "block": 4,
       "fact": 10
     },
     "false_alarms_on_clean_drafts": 0

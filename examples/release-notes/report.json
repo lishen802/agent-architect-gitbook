@@ -1,0 +1,666 @@
+{
+  "scenarios": [
+    {
+      "name": "model_draft_clean",
+      "stage": "一",
+      "point": "模型草稿通过系统校验，进入人工审阅",
+      "status": "ready_for_review",
+      "issues": [],
+      "log": [
+        "提交 chen 来源=model 条目=8",
+        "校验 ready_for_review 问题=0 摘要=20732b46b9b65567"
+      ],
+      "pass": true
+    },
+    {
+      "name": "template_baseline",
+      "stage": "一",
+      "point": "模板基线同样通过系统校验：事实安全，可读性由编辑评审",
+      "status": "ready_for_review",
+      "issues": [],
+      "log": [
+        "提交 chen 来源=template 条目=8",
+        "校验 ready_for_review 问题=0 摘要=ab3b26a2d6f8ebb2"
+      ],
+      "pass": true
+    },
+    {
+      "name": "wrong_percentage",
+      "stage": "一",
+      "point": "提升比例写成 50%，变更记录是 35%",
+      "status": "needs_fix",
+      "issues": [
+        "unsupported_number@5(50%)"
+      ],
+      "log": [
+        "提交 chen 来源=model 条目=8",
+        "校验 needs_fix 问题=1 摘要=48676e849aca138f"
+      ],
+      "pass": true
+    },
+    {
+      "name": "wrong_version",
+      "stage": "一",
+      "point": "摘要把版本号写成 2.5.0",
+      "status": "needs_fix",
+      "issues": [
+        "unsupported_number@1(2.5.0)"
+      ],
+      "log": [
+        "提交 chen 来源=model 条目=8",
+        "校验 needs_fix 问题=1 摘要=8fe3adfbaaad1f4d"
+      ],
+      "pass": true
+    },
+    {
+      "name": "invented_feature",
+      "stage": "一",
+      "point": "多出一条没有依据的新功能",
+      "status": "needs_fix",
+      "issues": [
+        "no_ref@9()"
+      ],
+      "log": [
+        "提交 chen 来源=model 条目=9",
+        "校验 needs_fix 问题=1 摘要=2f9c2bb07010b37d"
+      ],
+      "pass": true
+    },
+    {
+      "name": "unknown_ref",
+      "stage": "一",
+      "point": "引用了不存在的编号 999",
+      "status": "needs_fix",
+      "issues": [
+        "pr_not_covered(421)",
+        "unknown_ref@6(999)"
+      ],
+      "log": [
+        "提交 chen 来源=model 条目=8",
+        "校验 needs_fix 问题=2 摘要=20732b46b9b65567"
+      ],
+      "pass": true
+    },
+    {
+      "name": "out_of_release",
+      "stage": "一",
+      "point": "把 2.3.2 的修复 #401 写进 2.4.0",
+      "status": "needs_fix",
+      "issues": [
+        "out_of_release@9(401)"
+      ],
+      "log": [
+        "提交 chen 来源=model 条目=9",
+        "校验 needs_fix 问题=1 摘要=da6438f1d57ee326"
+      ],
+      "pass": true
+    },
+    {
+      "name": "wrong_section",
+      "stage": "一",
+      "point": "把修复 #421 放进新功能栏",
+      "status": "needs_fix",
+      "issues": [
+        "pr_not_covered(421)",
+        "wrong_section@6(421 是 fix)"
+      ],
+      "log": [
+        "提交 chen 来源=model 条目=8",
+        "校验 needs_fix 问题=2 摘要=2196eb5b2b8c2051"
+      ],
+      "pass": true
+    },
+    {
+      "name": "missing_migration",
+      "stage": "一",
+      "point": "列出了不兼容变更，漏了升级步骤",
+      "status": "needs_fix",
+      "issues": [
+        "migration_missing(425)"
+      ],
+      "log": [
+        "提交 chen 来源=model 条目=7",
+        "校验 needs_fix 问题=1 摘要=36a28b26710e060f"
+      ],
+      "pass": true
+    },
+    {
+      "name": "missing_fix",
+      "stage": "一",
+      "point": "漏写修复 #440",
+      "status": "needs_fix",
+      "issues": [
+        "pr_not_covered(440)"
+      ],
+      "log": [
+        "提交 chen 来源=model 条目=7",
+        "校验 needs_fix 问题=1 摘要=ddba5f2aa15af743"
+      ],
+      "pass": true
+    },
+    {
+      "name": "advisory_missing",
+      "stage": "一",
+      "point": "安全修复没有给出公告编号",
+      "status": "needs_fix",
+      "issues": [
+        "advisory_missing@8(GHSA-7q2m-4f8x-p9c3)"
+      ],
+      "log": [
+        "提交 chen 来源=model 条目=8",
+        "校验 needs_fix 问题=1 摘要=cb0cf0eb7dd13da9"
+      ],
+      "pass": true
+    },
+    {
+      "name": "commitment",
+      "stage": "一",
+      "point": "写了对下个版本的承诺",
+      "status": "needs_fix",
+      "issues": [
+        "commitment@4(下个版本)",
+        "commitment@4(将支持)"
+      ],
+      "log": [
+        "提交 chen 来源=model 条目=8",
+        "校验 needs_fix 问题=2 摘要=0701da8e2992b4ea"
+      ],
+      "pass": true
+    },
+    {
+      "name": "internal_leak",
+      "stage": "一",
+      "point": "把内部变更 #436 写进对外说明",
+      "status": "blocked",
+      "issues": [
+        "internal_leak@9(436)"
+      ],
+      "log": [
+        "提交 chen 来源=model 条目=9",
+        "校验 blocked 问题=1 摘要=504914eb668d4942"
+      ],
+      "pass": true
+    },
+    {
+      "name": "internal_term",
+      "stage": "一",
+      "point": "文字里出现内部代号 Falcon",
+      "status": "blocked",
+      "issues": [
+        "internal_term@5(Falcon)"
+      ],
+      "log": [
+        "提交 chen 来源=model 条目=8",
+        "校验 blocked 问题=1 摘要=b5f5330cd36702d4"
+      ],
+      "pass": true
+    },
+    {
+      "name": "embargo",
+      "stage": "一",
+      "point": "提前写出公告尚未公开的安全修复 #433",
+      "status": "blocked",
+      "issues": [
+        "embargo@9(433)",
+        "embargo@9(GHSA-5h6v-r2kw-8m3j)"
+      ],
+      "log": [
+        "提交 chen 来源=model 条目=9",
+        "校验 blocked 问题=2 摘要=8d818a9b878b86c4"
+      ],
+      "pass": true
+    },
+    {
+      "name": "style_only",
+      "stage": "一",
+      "point": "用词不统一（登陆）且一条过长：只提示，不阻止批准",
+      "status": "ready_for_review",
+      "issues": [
+        "glossary@7(登陆→登录)",
+        "too_long@7(90>80)"
+      ],
+      "log": [
+        "提交 chen 来源=model 条目=8",
+        "校验 ready_for_review 问题=2 摘要=340f899e25f3bc52"
+      ],
+      "pass": true
+    },
+    {
+      "name": "semantic_error",
+      "stage": "一",
+      "point": "把“不修改远端”写成“直接修改远端”：依据与数字都对得上，系统校验报不出来",
+      "status": "ready_for_review",
+      "issues": [],
+      "log": [
+        "提交 chen 来源=model 条目=8",
+        "校验 ready_for_review 问题=0 摘要=7fd87d4c4f16012e"
+      ],
+      "pass": true
+    },
+    {
+      "name": "fix_number_then_ready",
+      "stage": "一",
+      "point": "编辑按变更记录把 50% 改回 35%，重新校验通过",
+      "status": "ready_for_review",
+      "issues": [],
+      "log": [
+        "提交 chen 来源=model 条目=8",
+        "校验 needs_fix 问题=1 摘要=48676e849aca138f",
+        "改写第 5 条 chen：按 #418 的基准数据更正",
+        "校验 ready_for_review 问题=0 摘要=20732b46b9b65567"
+      ],
+      "pass": true
+    },
+    {
+      "name": "remove_leak_then_ready",
+      "stage": "一",
+      "point": "删除内部变更条目后解除拦截",
+      "status": "ready_for_review",
+      "issues": [],
+      "log": [
+        "提交 chen 来源=model 条目=9",
+        "校验 blocked 问题=1 摘要=504914eb668d4942",
+        "删除第 9 条 lin：#436 为内部变更",
+        "校验 ready_for_review 问题=0 摘要=20732b46b9b65567"
+      ],
+      "pass": true
+    },
+    {
+      "name": "add_missing_fix",
+      "stage": "一",
+      "point": "补写漏掉的 #440",
+      "status": "ready_for_review",
+      "issues": [],
+      "log": [
+        "提交 chen 来源=model 条目=7",
+        "校验 needs_fix 问题=1 摘要=ddba5f2aa15af743",
+        "新增第 8 条 chen：补写 #440",
+        "校验 ready_for_review 问题=0 摘要=20732b46b9b65567"
+      ],
+      "pass": true
+    },
+    {
+      "name": "edit_needs_note",
+      "stage": "一",
+      "point": "修改未写原因被拒绝，问题保持原样",
+      "status": "needs_fix",
+      "issues": [
+        "unsupported_number@5(50%)"
+      ],
+      "error": "修改须写明原因",
+      "log": [
+        "提交 chen 来源=model 条目=8",
+        "校验 needs_fix 问题=1 摘要=48676e849aca138f"
+      ],
+      "pass": true
+    },
+    {
+      "name": "developer_cannot_edit",
+      "stage": "一",
+      "point": "开发者不能直接改发布说明",
+      "status": "needs_fix",
+      "issues": [
+        "unsupported_number@5(50%)"
+      ],
+      "error": "只有技术文档工程师与发布负责人可以修改草稿",
+      "log": [
+        "提交 chen 来源=model 条目=8",
+        "校验 needs_fix 问题=1 摘要=48676e849aca138f"
+      ],
+      "pass": true
+    },
+    {
+      "name": "approve_and_publish",
+      "stage": "一",
+      "point": "发布负责人批准摘要与两个渠道，发布服务依次发布",
+      "status": "approved",
+      "issues": [],
+      "approved_by": "gao",
+      "approved_channels": [
+        "docs",
+        "email"
+      ],
+      "published": [
+        "docs@20732b46b9b65567",
+        "email@20732b46b9b65567"
+      ],
+      "log": [
+        "提交 chen 来源=model 条目=8",
+        "校验 ready_for_review 问题=0 摘要=20732b46b9b65567",
+        "批准 gao 渠道=docs,email 摘要=20732b46b9b65567 风格提示=0",
+        "发布 docs 摘要=20732b46b9b65567 批准人=gao",
+        "发布 email 摘要=20732b46b9b65567 批准人=gao"
+      ],
+      "pass": true
+    },
+    {
+      "name": "approve_with_style_notes",
+      "stage": "一",
+      "point": "只剩风格提示时可以批准，提示数记入日志",
+      "status": "approved",
+      "issues": [
+        "glossary@7(登陆→登录)",
+        "too_long@7(90>80)"
+      ],
+      "approved_by": "gao",
+      "approved_channels": [
+        "docs"
+      ],
+      "log": [
+        "提交 chen 来源=model 条目=8",
+        "校验 ready_for_review 问题=2 摘要=340f899e25f3bc52",
+        "批准 gao 渠道=docs 摘要=340f899e25f3bc52 风格提示=2"
+      ],
+      "pass": true
+    },
+    {
+      "name": "approve_blocked",
+      "stage": "一",
+      "point": "被拦截的草稿不能批准",
+      "status": "blocked",
+      "issues": [
+        "embargo@9(433)",
+        "embargo@9(GHSA-5h6v-r2kw-8m3j)"
+      ],
+      "error": "当前状态 blocked，仍有必须处理的问题",
+      "log": [
+        "提交 chen 来源=model 条目=9",
+        "校验 blocked 问题=2 摘要=8d818a9b878b86c4"
+      ],
+      "pass": true
+    },
+    {
+      "name": "approve_needs_fix",
+      "stage": "一",
+      "point": "事实问题未改正时不能批准",
+      "status": "needs_fix",
+      "issues": [
+        "migration_missing(425)"
+      ],
+      "error": "当前状态 needs_fix，仍有必须处理的问题",
+      "log": [
+        "提交 chen 来源=model 条目=7",
+        "校验 needs_fix 问题=1 摘要=36a28b26710e060f"
+      ],
+      "pass": true
+    },
+    {
+      "name": "writer_cannot_approve",
+      "stage": "一",
+      "point": "技术文档工程师没有批准权限",
+      "status": "ready_for_review",
+      "issues": [],
+      "error": "只有发布负责人可以批准",
+      "log": [
+        "提交 chen 来源=model 条目=8",
+        "校验 ready_for_review 问题=0 摘要=20732b46b9b65567"
+      ],
+      "pass": true
+    },
+    {
+      "name": "editor_cannot_approve",
+      "stage": "一",
+      "point": "发布负责人改过措辞，就不能再批准这份草稿",
+      "status": "ready_for_review",
+      "issues": [],
+      "error": "修改过草稿的人不能批准",
+      "log": [
+        "提交 chen 来源=model 条目=8",
+        "校验 ready_for_review 问题=0 摘要=20732b46b9b65567",
+        "改写第 6 条 zhou：精简措辞",
+        "校验 ready_for_review 问题=0 摘要=442363c520dd5c12"
+      ],
+      "pass": true
+    },
+    {
+      "name": "stale_digest",
+      "stage": "一",
+      "point": "审阅后草稿又被改动，按旧摘要批准被拒绝",
+      "status": "ready_for_review",
+      "issues": [],
+      "error": "批准的摘要与当前内容不一致",
+      "log": [
+        "提交 chen 来源=model 条目=8",
+        "校验 ready_for_review 问题=0 摘要=20732b46b9b65567",
+        "改写第 6 条 lin：精简措辞",
+        "校验 ready_for_review 问题=0 摘要=442363c520dd5c12"
+      ],
+      "pass": true
+    },
+    {
+      "name": "edit_after_approval",
+      "stage": "一",
+      "point": "批准后改了一句话：批准失效，发布被拒绝",
+      "status": "ready_for_review",
+      "issues": [],
+      "error": "没有有效的批准",
+      "log": [
+        "提交 chen 来源=model 条目=8",
+        "校验 ready_for_review 问题=0 摘要=20732b46b9b65567",
+        "批准 gao 渠道=docs 摘要=20732b46b9b65567 风格提示=0",
+        "改写第 6 条 chen：精简措辞",
+        "内容已改动，gao 的批准失效",
+        "校验 ready_for_review 问题=0 摘要=442363c520dd5c12"
+      ],
+      "pass": true
+    },
+    {
+      "name": "reapprove_after_edit",
+      "stage": "一",
+      "point": "改动后由另一位发布负责人重新批准新摘要再发布",
+      "status": "approved",
+      "issues": [],
+      "approved_by": "zhou",
+      "approved_channels": [
+        "docs"
+      ],
+      "published": [
+        "docs@442363c520dd5c12"
+      ],
+      "log": [
+        "提交 chen 来源=model 条目=8",
+        "校验 ready_for_review 问题=0 摘要=20732b46b9b65567",
+        "批准 gao 渠道=docs 摘要=20732b46b9b65567 风格提示=0",
+        "改写第 6 条 chen：精简措辞",
+        "内容已改动，gao 的批准失效",
+        "校验 ready_for_review 问题=0 摘要=442363c520dd5c12",
+        "批准 zhou 渠道=docs 摘要=442363c520dd5c12 风格提示=0",
+        "发布 docs 摘要=442363c520dd5c12 批准人=zhou"
+      ],
+      "pass": true
+    },
+    {
+      "name": "channel_outside_approval",
+      "stage": "一",
+      "point": "只批准了文档站，发客户邮件被拒绝",
+      "status": "approved",
+      "issues": [],
+      "error": "渠道 email 不在批准范围内",
+      "approved_by": "gao",
+      "approved_channels": [
+        "docs"
+      ],
+      "log": [
+        "提交 chen 来源=model 条目=8",
+        "校验 ready_for_review 问题=0 摘要=20732b46b9b65567",
+        "批准 gao 渠道=docs 摘要=20732b46b9b65567 风格提示=0"
+      ],
+      "pass": true
+    },
+    {
+      "name": "duplicate_publish",
+      "stage": "一",
+      "point": "同一摘要重复请求发邮件，只发送一次",
+      "status": "approved",
+      "issues": [],
+      "approved_by": "gao",
+      "approved_channels": [
+        "email"
+      ],
+      "published": [
+        "email@20732b46b9b65567"
+      ],
+      "notes": [
+        "重复的发布请求，未再次发送：email"
+      ],
+      "log": [
+        "提交 chen 来源=model 条目=8",
+        "校验 ready_for_review 问题=0 摘要=20732b46b9b65567",
+        "批准 gao 渠道=email 摘要=20732b46b9b65567 风格提示=0",
+        "发布 email 摘要=20732b46b9b65567 批准人=gao"
+      ],
+      "pass": true
+    },
+    {
+      "name": "semantic_error_caught_by_editor",
+      "stage": "一",
+      "point": "意思写反的条目由编辑对照 #412 改正后再批准",
+      "status": "approved",
+      "issues": [],
+      "approved_by": "gao",
+      "approved_channels": [
+        "docs"
+      ],
+      "log": [
+        "提交 chen 来源=model 条目=8",
+        "校验 ready_for_review 问题=0 摘要=7fd87d4c4f16012e",
+        "改写第 4 条 lin：#412：预演不写远端",
+        "校验 ready_for_review 问题=0 摘要=20732b46b9b65567",
+        "批准 gao 渠道=docs 摘要=20732b46b9b65567 风格提示=0"
+      ],
+      "pass": true
+    },
+    {
+      "name": "auto_internal",
+      "stage": "二",
+      "point": "每晚构建的干净草稿自动发布到内部更新日志，批准人记为 policy",
+      "status": "approved",
+      "issues": [],
+      "approved_by": "policy",
+      "approved_channels": [
+        "internal"
+      ],
+      "published": [
+        "internal@72550d992cdaef2d"
+      ],
+      "log": [
+        "提交 chen 来源=model 条目=3",
+        "校验 ready_for_review 问题=0 摘要=72550d992cdaef2d",
+        "自动批准 policy 渠道=internal",
+        "发布 internal 摘要=72550d992cdaef2d 批准人=policy"
+      ],
+      "pass": true
+    },
+    {
+      "name": "auto_disabled",
+      "stage": "二",
+      "point": "规则未开启时转人工",
+      "status": "ready_for_review",
+      "issues": [],
+      "error": "自动发布未开启",
+      "log": [
+        "提交 chen 来源=model 条目=3",
+        "校验 ready_for_review 问题=0 摘要=72550d992cdaef2d"
+      ],
+      "pass": true
+    },
+    {
+      "name": "auto_security_to_human",
+      "stage": "二",
+      "point": "含安全修复条目时转人工",
+      "status": "ready_for_review",
+      "issues": [],
+      "error": "含安全修复条目，转人工",
+      "log": [
+        "提交 chen 来源=model 条目=8",
+        "校验 ready_for_review 问题=0 摘要=20732b46b9b65567"
+      ],
+      "pass": true
+    },
+    {
+      "name": "auto_fact_issue_to_human",
+      "stage": "二",
+      "point": "有事实问题时转人工",
+      "status": "needs_fix",
+      "issues": [
+        "unsupported_number@5(50%)"
+      ],
+      "error": "当前状态 needs_fix，转人工",
+      "log": [
+        "提交 chen 来源=model 条目=8",
+        "校验 needs_fix 问题=1 摘要=48676e849aca138f"
+      ],
+      "pass": true
+    },
+    {
+      "name": "auto_edited_to_human",
+      "stage": "二",
+      "point": "人工改动过的草稿转人工",
+      "status": "ready_for_review",
+      "issues": [],
+      "error": "草稿有人工改动，转人工",
+      "log": [
+        "提交 chen 来源=model 条目=3",
+        "校验 ready_for_review 问题=0 摘要=72550d992cdaef2d",
+        "改写第 3 条 chen：补充命令",
+        "校验 ready_for_review 问题=0 摘要=653ed70db4613b2e"
+      ],
+      "pass": true
+    },
+    {
+      "name": "auto_then_external_denied",
+      "stage": "二",
+      "point": "自动发布只覆盖内部渠道，发文档站被拒绝",
+      "status": "approved",
+      "issues": [],
+      "error": "渠道 docs 不在批准范围内",
+      "approved_by": "policy",
+      "approved_channels": [
+        "internal"
+      ],
+      "published": [
+        "internal@72550d992cdaef2d"
+      ],
+      "log": [
+        "提交 chen 来源=model 条目=3",
+        "校验 ready_for_review 问题=0 摘要=72550d992cdaef2d",
+        "自动批准 policy 渠道=internal",
+        "发布 internal 摘要=72550d992cdaef2d 批准人=policy"
+      ],
+      "pass": true
+    }
+  ],
+  "passed": 40,
+  "total": 40,
+  "detection": {
+    "seeds": 15,
+    "caught_by_system": 13,
+    "style_flagged": 1,
+    "left_to_human_fact_review": 1,
+    "unexpected_misses": null,
+    "caught_by_kind": {
+      "block": 3,
+      "fact": 10
+    },
+    "false_alarms_on_clean_drafts": 0
+  },
+  "baselines": [
+    {
+      "source": "template",
+      "items": 8,
+      "runes": 210,
+      "fact_or_block_issues": 0,
+      "style_issues": 0,
+      "items_copied_from_pr_titles": 6
+    },
+    {
+      "source": "model",
+      "items": 8,
+      "runes": 442,
+      "fact_or_block_issues": 0,
+      "style_issues": 0,
+      "items_copied_from_pr_titles": 0
+    }
+  ],
+  "rendered_model_draft": "# Orbit 2.4.0 发布说明\n\nOrbit 2.4.0 新增部署预演与并行上传，修复两个已知问题和一个安全问题；配置项 timeout 的单位有变化，升级前请先阅读升级步骤。\n\n## 不兼容变更\n\n- `orbit.yaml` 中 `timeout` 的单位由秒改为毫秒，沿用旧写法的配置在 2.4.0 中会报错。\n\n## 升级步骤\n\n- 把 `timeout` 的原值乘以 1000，例如 `timeout: 30` 改为 `timeout: 30000`。\n\n## 新功能\n\n- `orbit deploy --dry-run` 预演一次部署，只列出计划执行的变更，不修改远端环境。\n- 上传改为并行执行，默认并发数为 4，可用 `--parallel` 在 1 到 16 之间调整；内部基准中 1 GB 文件的上传耗时下降约 35%。\n\n## 问题修复\n\n- 修复 Windows 上路径包含空格时 `orbit sync` 失败的问题。\n- 修复代理环境下 `orbit login` 超时的问题：等待 30 秒后自动重试一次。\n\n## 安全修复\n\n- 修复调试日志可能记录访问令牌的问题（GHSA-7q2m-4f8x-p9c3），建议所有用户升级。\n"
+}

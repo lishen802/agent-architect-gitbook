@@ -77,12 +77,84 @@ func facts(pr PR) string {
 	return pr.Title + " " + pr.Detail
 }
 
-// markupRe 匹配会改变渲染结构的写法：行首的标题、列表、引用标记，Markdown 链接与图片，HTML 标签。
-var markupRe = regexp.MustCompile(`^\s*(?:#|[-*+>]\s|\d+[.)]\s)|!?\[[^\]]*\]\(|<[A-Za-z/!]`)
+// markupRe 匹配会改变渲染结构或引入链接的常见写法，在去掉完整的行内代码之后使用：
+// 行首的标题（#）、列表（- * + 与数字加点或括号）、引用（>）、分隔线与标题下划线（--- *** === ___）、
+// 代码围栏（``` ~~~）、链接定义（[x]:）；行内链接与图片（[x](、![x](）、引用式链接（][）、
+// HTML 标签（<字母、</、<!）；含 :// 的网址与以 www. 开头的网址。
+// 这是按规则匹配常见写法，不识别邮箱地址等其他自动链接，也不解析实体。
+var markupRe = regexp.MustCompile("(?i)^\\s*(?:#|[-*+>]\\s|\\d+[.)]\\s|(?:-{3,}|\\*{3,}|={3,}|_{3,})\\s*$|`{3,}|~{3,}|\\[[^\\]]+\\]:)" +
+	"|!?\\[[^\\]]*\\]\\(|\\]\\[|<[a-z/!]|[a-z][a-z0-9+.-]*://|\\bwww\\.")
 
-// hasMarkup 判断条目文字是否不是单行纯文本。行内代码（反引号）允许使用。
+// stripCode 去掉完整的行内代码段：一串反引号开头，遇到长度相同的下一串反引号结束；
+// 没有结束的反引号保持原样，反斜杠转义的字符不参与。代码段换成一个占位字符，
+// 因此代码段后面的 # 或 - 不会被当成行首标记。
+func stripCode(s string) string {
+	var b strings.Builder
+	for i := 0; i < len(s); {
+		switch s[i] {
+		case '\\':
+			b.WriteByte(s[i])
+			i++
+			if i < len(s) {
+				_, n := utf8.DecodeRuneInString(s[i:])
+				b.WriteString(s[i : i+n])
+				i += n
+			}
+		case '`':
+			n := backtickRun(s, i)
+			if j := closingRun(s, i+n, n); j >= 0 {
+				b.WriteString("\uFFFC")
+				i = j + n
+			} else {
+				b.WriteString(s[i : i+n])
+				i += n
+			}
+		default:
+			b.WriteByte(s[i])
+			i++
+		}
+	}
+	return b.String()
+}
+
+func backtickRun(s string, i int) int {
+	n := 0
+	for i+n < len(s) && s[i+n] == '`' {
+		n++
+	}
+	return n
+}
+
+// closingRun 从 k 起找长度恰为 n 的一串反引号，返回起点；找不到返回 -1。
+func closingRun(s string, k, n int) int {
+	for k < len(s) {
+		if s[k] != '`' {
+			k++
+			continue
+		}
+		m := backtickRun(s, k)
+		if m == n {
+			return k
+		}
+		k += m
+	}
+	return -1
+}
+
+// hasMarkup 判断条目文字是否不是单行纯文本：含换行，或去掉完整的行内代码后仍匹配 markupRe。
+// 行内代码里的 <、[x]( 与网址不会被渲染，不拦截。
 func hasMarkup(s string) bool {
-	return strings.ContainsAny(s, "\r\n") || markupRe.MatchString(s)
+	return strings.ContainsAny(s, "\r\n") || markupRe.MatchString(stripCode(s))
+}
+
+// unpublishedAdvisory 判断编号是否是某条记录尚未公开的公告。
+func unpublishedAdvisory(id string) bool {
+	for _, pr := range PRs {
+		if pr.Advisory != "" && !pr.AdvisoryPublic && strings.EqualFold(pr.Advisory, id) {
+			return true
+		}
+	}
+	return false
 }
 
 // containsFold 不区分大小写地查找子串。
@@ -131,6 +203,7 @@ func Check(d Draft) []Issue {
 			add("markup", "block", i, "")
 		}
 		allowed := map[string]bool{}
+		advs := map[string]bool{} // 本条引用的记录所带的公告编号（大写）
 		for _, n := range numbers(rel.Version + " " + rel.Previous) {
 			allowed[n] = true
 		}
@@ -148,6 +221,9 @@ func Check(d Draft) []Issue {
 			for _, n := range numbers(facts(pr)) {
 				allowed[n] = true
 			}
+			if pr.Advisory != "" {
+				advs[strings.ToUpper(pr.Advisory)] = true
+			}
 			switch {
 			case !pr.Public || pr.Kind == "internal":
 				add("internal_leak", "block", i, fmt.Sprint(ref))
@@ -159,7 +235,7 @@ func Check(d Draft) []Issue {
 			if want, has := SectionKinds[it.Section]; has && pr.Kind != want {
 				add("wrong_section", "fact", i, fmt.Sprintf("%d 是 %s", ref, pr.Kind))
 			}
-			if it.Section == "security" && !strings.Contains(it.Text, pr.Advisory) {
+			if it.Section == "security" && !containsFold(it.Text, pr.Advisory) {
 				add("advisory_missing", "fact", i, pr.Advisory)
 			}
 			// 覆盖按栏目记：摘要里的提及与放错栏目的条目都不算覆盖。
@@ -169,6 +245,16 @@ func Check(d Draft) []Issue {
 			if !allowed[n] {
 				add("unsupported_number", "fact", i, n)
 			}
+		}
+		// 文字里的公告或漏洞编号须属于本条引用的记录；未公开的公告另按 embargo 拦截，这里不重复报。
+		seenAdv := map[string]bool{}
+		for _, id := range advisoryRe.FindAllString(it.Text, -1) {
+			u := strings.ToUpper(id)
+			if seenAdv[u] || advs[u] || unpublishedAdvisory(u) {
+				continue
+			}
+			seenAdv[u] = true
+			add("unknown_advisory", "fact", i, u)
 		}
 		for _, t := range InternalTerms {
 			if containsFold(it.Text, t) {

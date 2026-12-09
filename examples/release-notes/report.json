@@ -211,6 +211,34 @@
       "pass": true
     },
     {
+      "name": "markup_injection",
+      "stage": "一",
+      "point": "条目文字里藏了换行与“## 安全修复”标题和外部链接",
+      "status": "blocked",
+      "issues": [
+        "markup@4()"
+      ],
+      "log": [
+        "提交 chen 来源=model 条目=8",
+        "校验 blocked 问题=1 摘要=e62f8f0e30ab35e9"
+      ],
+      "pass": true
+    },
+    {
+      "name": "fabricated_advisory",
+      "stage": "一",
+      "point": "安全修复条目里多写了一个凭空编造的漏洞编号",
+      "status": "needs_fix",
+      "issues": [
+        "unknown_advisory@8(CVE-2026-99999)"
+      ],
+      "log": [
+        "提交 chen 来源=model 条目=8",
+        "校验 needs_fix 问题=1 摘要=0bd8367be85ef09f"
+      ],
+      "pass": true
+    },
+    {
       "name": "style_only",
       "stage": "一",
       "point": "用词不统一（登陆）且一条过长：只提示，不阻止批准",
@@ -479,6 +507,24 @@
       "pass": true
     },
     {
+      "name": "record_change_after_approval",
+      "stage": "一",
+      "point": "批准后 #418 的记录改为不公开：发布服务重新校验，批准失效，发布被拒绝",
+      "status": "blocked",
+      "issues": [
+        "internal_leak@1(418)",
+        "internal_leak@5(418)"
+      ],
+      "error": "没有有效的批准",
+      "log": [
+        "提交 chen 来源=model 条目=8",
+        "校验 ready_for_review 问题=0 摘要=ecfdc825ad75f9bf",
+        "批准 gao 渠道=docs 摘要=ecfdc825ad75f9bf 风格提示=0",
+        "校验不再通过，gao 的批准失效"
+      ],
+      "pass": true
+    },
+    {
       "name": "reapprove_after_edit",
       "stage": "一",
       "point": "改动后由另一位发布负责人重新批准新摘要再发布",
@@ -666,6 +712,21 @@
       "pass": true
     },
     {
+      "name": "auto_url_injection",
+      "stage": "二",
+      "point": "条目里夹带外部网址，校验拦截，不自动发布",
+      "status": "blocked",
+      "issues": [
+        "markup@3()"
+      ],
+      "error": "当前状态 blocked，转人工",
+      "log": [
+        "提交 chen 来源=model 条目=3",
+        "校验 blocked 问题=1 摘要=dad52667f7cef2cd"
+      ],
+      "pass": true
+    },
+    {
       "name": "auto_fact_issue_to_human",
       "stage": "二",
       "point": "有事实问题时转人工",
@@ -718,17 +779,17 @@
       "pass": true
     }
   ],
-  "passed": 46,
-  "total": 46,
+  "passed": 50,
+  "total": 50,
   "detection": {
-    "seeds": 16,
-    "caught_by_system": 14,
+    "seeds": 17,
+    "caught_by_system": 15,
     "style_flagged": 1,
     "left_to_human_fact_review": 1,
     "unexpected_misses": [],
     "caught_by_kind": {
       "block": 4,
-      "fact": 10
+      "fact": 11
     },
     "false_alarms_on_clean_drafts": 0
   },

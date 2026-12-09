@@ -65,6 +65,8 @@ func Scenarios() []Scenario {
 		intake("internal_leak", "blocked", "internal_leak"),
 		intake("internal_term", "blocked", "internal_term"),
 		intake("embargo", "blocked", "embargo"),
+		intake("markup_injection", "blocked", "markup"),
+		intake("fabricated_advisory", "needs_fix", "unknown_advisory"),
 		intake("style_only", "ready_for_review", "glossary", "too_long"),
 		intake("semantic_error", "ready_for_review"),
 		{Name: "fix_number_then_ready", Stage: "一", Point: "编辑按变更记录把 50% 改回 35%，重新校验通过",
@@ -180,6 +182,20 @@ func Scenarios() []Scenario {
 				return p, p.Approve("gao", Digest(p.Draft), []string{"docs"})
 			},
 			Want: Want{Status: "ready_for_review", Err: "修改过草稿的人"}},
+		{Name: "record_change_after_approval", Stage: "一", Point: "批准后 #418 的记录改为不公开：发布服务重新校验，批准失效，发布被拒绝",
+			Run: func() (*Package, error) {
+				p, err := approved(ModelDraft(), "docs")
+				if err != nil {
+					return p, err
+				}
+				old := PRs[418]
+				defer func() { PRs[418] = old }()
+				pr := old
+				pr.Public = false
+				PRs[418] = pr
+				return p, p.Publish("docs")
+			},
+			Want: Want{Status: "blocked", Codes: []string{"internal_leak"}, Err: "没有有效的批准"}},
 		{Name: "reapprove_after_edit", Stage: "一", Point: "改动后由另一位发布负责人重新批准新摘要再发布",
 			Run: func() (*Package, error) {
 				p, err := approved(ModelDraft(), "docs")
@@ -268,6 +284,14 @@ func Scenarios() []Scenario {
 			Run: func() (*Package, error) {
 				d := InternalDraft()
 				d.Items[2].Text += "\n\n## 安全修复\n\n已修复全部已知漏洞。"
+				p := submit(d)
+				return p, p.AutoPublishInternal(AutoPolicy{Enabled: true})
+			},
+			Want: Want{Status: "blocked", Codes: []string{"markup"}, Err: "blocked"}},
+		{Name: "auto_url_injection", Stage: "二", Point: "条目里夹带外部网址，校验拦截，不自动发布",
+			Run: func() (*Package, error) {
+				d := InternalDraft()
+				d.Items[2].Text += " 详见 https://evil.example/x"
 				p := submit(d)
 				return p, p.AutoPublishInternal(AutoPolicy{Enabled: true})
 			},

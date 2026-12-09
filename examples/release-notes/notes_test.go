@@ -85,7 +85,7 @@ func TestEachLevelAssigned(t *testing.T) {
 		"unsupported_number": "fact", "no_ref": "fact", "unknown_ref": "fact", "out_of_release": "fact",
 		"wrong_section": "fact", "migration_missing": "fact", "pr_not_covered": "fact", "advisory_missing": "fact",
 		"commitment": "fact", "internal_leak": "block", "internal_term": "block", "embargo": "block",
-		"glossary": "style", "too_long": "style", "markup": "block",
+		"glossary": "style", "too_long": "style", "markup": "block", "unknown_advisory": "fact",
 	}
 	seen := map[string]bool{}
 	for _, s := range Seeds() {
@@ -547,10 +547,10 @@ func TestPolicyIsNotAUser(t *testing.T) {
 
 func TestDetection(t *testing.T) {
 	det := Detect()
-	if det.Seeds != 16 || det.Caught != 14 || det.StyleFlagged != 1 || det.LeftToHuman != 1 || len(det.Missed) != 0 || det.CleanAlarms != 0 {
+	if det.Seeds != 17 || det.Caught != 15 || det.StyleFlagged != 1 || det.LeftToHuman != 1 || len(det.Missed) != 0 || det.CleanAlarms != 0 {
 		t.Fatalf("%+v", det)
 	}
-	if det.ByKind["block"] != 4 || det.ByKind["fact"] != 10 {
+	if det.ByKind["block"] != 4 || det.ByKind["fact"] != 11 {
 		t.Fatalf("%+v", det.ByKind)
 	}
 }
@@ -610,7 +610,7 @@ func TestAllScenariosPass(t *testing.T) {
 			t.Errorf("%s: %v", s.Name, s.Problems)
 		}
 	}
-	if rep.Total != 46 {
+	if rep.Total != 50 {
 		t.Fatalf("total %d", rep.Total)
 	}
 }
@@ -721,17 +721,64 @@ func TestDigestCoversRefsAndSection(t *testing.T) {
 	}
 }
 
-func TestPublishRequiresApprovedStatus(t *testing.T) {
+// 批准之后变更记录变化：发布前不由流程调用 recheck，发布服务自己重新校验并拒绝。
+func TestPublishRevalidates(t *testing.T) {
 	p, err := approved(ModelDraft(), "docs")
 	if err != nil {
 		t.Fatal(err)
 	}
-	p.Status = "blocked" // 批准记录仍在，但状态不是已批准
-	if err := p.Publish("docs"); err == nil || !strings.Contains(err.Error(), "不能发布") {
-		t.Fatalf("blocked package published: %v", err)
+	old := PRs[418]
+	defer func() { PRs[418] = old }()
+	pr := old
+	pr.Public = false
+	PRs[418] = pr
+	if err := p.Publish("docs"); err == nil || !strings.Contains(err.Error(), "没有有效的批准") {
+		t.Fatalf("published after record became non-public: %v", err)
 	}
-	if len(p.Published) != 0 {
-		t.Fatal("publication recorded")
+	if len(p.Published) != 0 || p.Approval != nil || p.Status != "blocked" {
+		t.Fatalf("%+v %s %+v", p.Approval, p.Status, p.Published)
+	}
+	if got := p.Log[len(p.Log)-1]; !strings.Contains(got, "校验不再通过") {
+		t.Fatalf("log %q", got)
+	}
+}
+
+func TestApproveAndAutoRevalidate(t *testing.T) {
+	old := PRs[418]
+	defer func() { PRs[418] = old }()
+	p := mustSubmit(t, ModelDraft())
+	pr := old
+	pr.Public = false
+	PRs[418] = pr
+	if err := p.Approve("gao", Digest(p.Draft), []string{"docs"}); err == nil || !strings.Contains(err.Error(), "blocked") {
+		t.Fatalf("approved on stale status: %v", err)
+	}
+	PRs[418] = old
+	q := mustSubmit(t, InternalDraft())
+	oldI := PRs[447]
+	defer func() { PRs[447] = oldI }()
+	pi := oldI
+	pi.Public = false
+	PRs[447] = pi
+	err := q.AutoPublishInternal(AutoPolicy{Enabled: true})
+	if err == nil || !strings.Contains(err.Error(), "当前状态 blocked，转人工") || q.Approval != nil || len(q.Published) != 0 {
+		t.Fatalf("auto-published on stale status: %v", err)
+	}
+	for _, l := range q.Log {
+		if strings.Contains(l, "自动批准") {
+			t.Fatalf("policy approval written on stale status: %q", l)
+		}
+	}
+}
+
+// Publish 的“状态为已批准”核对是第二层：重新校验之后，批准记录存在就意味着状态已批准。
+func TestApprovalImpliesApprovedStatus(t *testing.T) {
+	p, err := approved(ModelDraft(), "docs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Publish("docs"); err != nil || p.Status != "approved" {
+		t.Fatalf("%v %s", err, p.Status)
 	}
 }
 
@@ -884,10 +931,35 @@ func TestMarkup(t *testing.T) {
 		"- 列表项",
 		"> 引用",
 		"1. 编号列表",
+		"1) 编号列表",
 		"见[公告](https://example.com)。",
 		"见 ![图](x.png)",
 		"修复 <script>alert(1)</script>",
 		"见 <a href=x>公告</a>",
+		"见 <!-- 注释 -->",
+		"见 </div>",
+		"   # 缩进的标题",
+		"---",
+		"***",
+		"===",
+		"___",
+		"```js",
+		"~~~",
+		"[公告]: https://example.com/x",
+		"[1]: /relative",
+		"详见[公告][1]",
+		"详见[公告][]",
+		"详见 https://evil.example/y",
+		"详见 HTTP://EVIL.example/y",
+		"详见 ftp://evil.example/y",
+		"详见 www.evil.example",
+		"详见<https://evil.example>",
+		"` <img onerror=a>",
+		"```<img onerror=x>`",
+		"\\`<img onerror=x>\\`",
+		"``<img onerror=x>`",
+		"`ok` 与 <img onerror=x>",
+		"`a`# 标题之后的井号 <b>",
 	}
 	for _, s := range bad {
 		if !hasMarkup(s) {
@@ -901,6 +973,19 @@ func TestMarkup(t *testing.T) {
 		"a < b 时重试",
 		"数组 [1, 2]",
 		"见 #412 的说明。",
+		"`orbit deploy <env>` 的用法提示。",
+		"`orbit login --server <url>` 支持代理。",
+		"`Map<String, int>` 的解析修复。",
+		"语法 `[text](url)` 不再误解析。",
+		"修复 `a[0](x)` 的解析。",
+		"`<img src=x onerror=a>` 不再被当作标签。",
+		"示例地址 `https://example.com/x` 与 `www.example.com`。",
+		"`` a ` b <c> `` 与 `x`",
+		"`orbit` # 后面的注释",
+		"2.3.2 与 C# 的 #412",
+		"取值 1-16，--parallel，-1，1.5",
+		"见 --- 之间的内容",
+		"邮件 a@b.example 不属于检查范围",
 		"取值 1 - 16 之间",
 	}
 	for _, s := range ok {
@@ -1021,5 +1106,137 @@ func TestRecheckRevokesOnDigestChange(t *testing.T) {
 	p.recheck()
 	if p.Approval != nil || p.Status != "ready_for_review" {
 		t.Fatalf("%+v %s", p.Approval, p.Status)
+	}
+}
+
+// ---- 第二轮复审后补充的测试 ----
+
+func TestMarkupInSummaryAndIndented(t *testing.T) {
+	d := ModelDraft()
+	d.Items[iSummary].Text = "## 安全修复"
+	is := Check(d)
+	if Worst(is) != "block" || !hasCode(is, "markup") {
+		t.Fatalf("%v", is)
+	}
+	for _, it := range is {
+		if it.Code == "markup" && it.Item != iSummary {
+			t.Fatalf("markup on item %d", it.Item)
+		}
+	}
+}
+
+func TestStripCode(t *testing.T) {
+	cases := map[string]string{
+		"`a` b":         "\uFFFC b",
+		"``a`b`` c":     "\uFFFC c",
+		"`a":            "`a",
+		"``a`":          "``a`",
+		"\\`a`":         "\\`a`",
+		"`a``b`":        "\uFFFC",
+		"x `a` y `b` z": "x \uFFFC y \uFFFC z",
+		"```a``":        "```a``",
+	}
+	for in, want := range cases {
+		if got := stripCode(in); got != want {
+			t.Errorf("stripCode(%q)=%q want %q", in, got, want)
+		}
+	}
+}
+
+func TestFullwidthPeriod(t *testing.T) {
+	d := ModelDraft()
+	d.Items[iParallel].Text = "上传改为并行执行，默认并发数为 4，可用 `--parallel` 在 1 到 16 之间调整；耗时下降约３５％，约１．５倍。"
+	is := Check(d)
+	if len(is) != 1 || is[0].Code != "unsupported_number" || is[0].Detail != "1.5" {
+		t.Fatalf("%v", is)
+	}
+}
+
+func TestLowercaseAdvisoryIDsStripped(t *testing.T) {
+	if got := numbers("见 ghsa-7q2m-4f8x-p9c3 与 cve-2026-12345"); len(got) != 0 {
+		t.Fatalf("%v", got)
+	}
+}
+
+func TestUnknownAdvisory(t *testing.T) {
+	cases := map[string]string{
+		"安全问题（GHSA-7q2m-4f8x-p9c3），另见 CVE-2026-99999。":      "CVE-2026-99999",
+		"安全问题（GHSA-7q2m-4f8x-p9c3），另见 GHSA-aaaa-bbbb-cccc。": "GHSA-AAAA-BBBB-CCCC",
+		"安全问题（GHSA-2w8r-6q4m-c7x5）。":                        "GHSA-2W8R-6Q4M-C7X5", // 属于 #449，不属于本条引用的 #430
+	}
+	for text, want := range cases {
+		d := ModelDraft()
+		d.Items[iSecurity].Text = text
+		var got []string
+		for _, i := range Check(d) {
+			if i.Code == "unknown_advisory" {
+				got = append(got, i.Detail)
+			}
+		}
+		if len(got) != 1 || got[0] != want {
+			t.Errorf("%q: %v want %s", text, got, want)
+		}
+	}
+	// 本条引用的公告写成小写、重复出现：不报。
+	d := ModelDraft()
+	d.Items[iSecurity].Text = "修复令牌问题（ghsa-7q2m-4f8x-p9c3），详见 GHSA-7q2m-4f8x-p9c3。"
+	if hasCode(Check(d), "unknown_advisory") || hasCode(Check(d), "advisory_missing") {
+		t.Fatalf("%v", Check(d))
+	}
+	// 修复条目里凭空出现的编号。
+	e := ModelDraft()
+	e.Items[iSync].Text += "（CVE-2026-12345）"
+	if !hasCode(Check(e), "unknown_advisory") {
+		t.Fatal("fabricated id in fix item not found")
+	}
+	// 同一个未知编号写两次只报一次。
+	f := ModelDraft()
+	f.Items[iSync].Text += "（CVE-2026-12345、CVE-2026-12345）"
+	n := 0
+	for _, i := range Check(f) {
+		if i.Code == "unknown_advisory" {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Fatalf("reported %d times", n)
+	}
+	// 未公开的公告只按 embargo 报，不再重复报 unknown_advisory。
+	g := ModelDraft()
+	g.Items[iSecurity].Text += "另见 ghsa-5h6v-r2kw-8m3j。"
+	if hasCode(Check(g), "unknown_advisory") || !hasCode(Check(g), "embargo") {
+		t.Fatalf("%v", Check(g))
+	}
+}
+
+func TestAutoRefusesURLAndReferenceLinks(t *testing.T) {
+	for _, add := range []string{" 详见 https://evil.example/x", " 详见 www.evil.example", " 详见[公告][1]"} {
+		d := InternalDraft()
+		d.Items[2].Text += add
+		p := mustSubmit(t, d)
+		if p.Status != "blocked" || !hasCode(p.Issues, "markup") {
+			t.Fatalf("%q: %s %v", add, p.Status, p.Issues)
+		}
+		if err := p.AutoPublishInternal(AutoPolicy{Enabled: true}); err == nil || len(p.Published) != 0 {
+			t.Fatalf("%q auto-published", add)
+		}
+	}
+	d := InternalDraft()
+	d.Items = append(d.Items, Item{Section: "fix", Text: "[公告]: https://evil.example/x", Refs: []int{447}})
+	if p := mustSubmit(t, d); p.Status != "blocked" {
+		t.Fatalf("definition line passed: %s", p.Status)
+	}
+}
+
+func TestAutoRevalidatesWithoutLogNoise(t *testing.T) {
+	p := mustSubmit(t, InternalDraft())
+	n := len(p.Log)
+	if err := p.AutoPublishInternal(AutoPolicy{Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range p.Log[n:] {
+		if strings.HasPrefix(l, "校验") {
+			t.Fatalf("extra validation log: %q", l)
+		}
 	}
 }

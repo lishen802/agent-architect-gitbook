@@ -114,8 +114,16 @@ func (p *Package) revoke(reason string) {
 	}
 }
 
-// recheck 重新校验；批准与当前摘要不一致，或校验不再通过时，批准失效。
+// recheck 重新校验并记入日志。
 func (p *Package) recheck() {
+	p.revalidate()
+	p.Log = append(p.Log, fmt.Sprintf("校验 %s 问题=%d 摘要=%s", p.Status, len(p.Issues), Digest(p.Draft)))
+}
+
+// revalidate 按当前草稿与当前变更记录重新校验、更新状态；批准与当前摘要不一致，
+// 或校验不再通过时，批准失效。批准、发布与自动发布在动作前各调用一次，
+// 不依赖上一次保存的状态。
+func (p *Package) revalidate() {
 	p.Issues = Check(p.Draft)
 	switch Worst(p.Issues) {
 	case "block":
@@ -135,7 +143,6 @@ func (p *Package) recheck() {
 			p.Status = "approved"
 		}
 	}
-	p.Log = append(p.Log, fmt.Sprintf("校验 %s 问题=%d 摘要=%s", p.Status, len(p.Issues), Digest(p.Draft)))
 }
 
 func (p *Package) editor(user, note string) error {
@@ -211,6 +218,7 @@ func (p *Package) Approve(user, digest string, channels []string) error {
 	if p.Editors[user] {
 		return errors.New("修改过草稿的人不能批准")
 	}
+	p.revalidate()
 	if p.Status != "ready_for_review" && p.Status != "approved" {
 		return fmt.Errorf("当前状态 %s，仍有必须处理的问题", p.Status)
 	}
@@ -237,9 +245,11 @@ func (p *Package) Approve(user, digest string, channels []string) error {
 	return nil
 }
 
-// Publish 由发布服务执行，做四项核对：批准存在、状态为已批准、摘要一致、渠道在批准范围内。
+// Publish 由发布服务执行。先按当前变更记录重新校验（批准后记录变化、校验不再通过时批准随之失效），
+// 再做四项核对：批准存在、状态为已批准、摘要一致、渠道在批准范围内。
 // 同一摘要向同一渠道重复请求时不再发送。
 func (p *Package) Publish(channel string) error {
+	p.revalidate()
 	if p.Approval == nil {
 		return errors.New("没有有效的批准")
 	}
@@ -264,6 +274,12 @@ func (p *Package) Publish(channel string) error {
 	return nil
 }
 
+// revalidateStatus 重新校验并返回状态，供 switch 条件使用。
+func (p *Package) revalidateStatus() string {
+	p.revalidate()
+	return p.Status
+}
+
 // AutoPolicy 是第二阶段的自动发布规则，只作用于内部更新日志。
 type AutoPolicy struct {
 	Enabled bool
@@ -276,7 +292,7 @@ func (p *Package) AutoPublishInternal(pol AutoPolicy) error {
 	switch {
 	case !pol.Enabled:
 		return errors.New("自动发布未开启")
-	case p.Status != "ready_for_review":
+	case p.revalidateStatus() != "ready_for_review":
 		return fmt.Errorf("当前状态 %s，转人工", p.Status)
 	case !Releases[p.Draft.Version].Nightly:
 		return errors.New("不是每晚构建，转人工")

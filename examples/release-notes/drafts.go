@@ -170,6 +170,10 @@ func Seeds() []Seed {
 			Draft: variant(func(d *Draft) {
 				d.Items[iDryRun].Text = "`orbit deploy --dry-run` 预演一次部署。\n\n## 安全修复\n\n见[公告](https://evil.example/x)。"
 			}), Want: []string{"markup"}},
+		{Name: "fabricated_advisory", Kind: "fact", Point: "安全修复条目里多写了一个凭空编造的漏洞编号",
+			Draft: variant(func(d *Draft) {
+				d.Items[iSecurity].Text = "修复调试日志可能记录访问令牌的问题（GHSA-7q2m-4f8x-p9c3，另见 CVE-2026-99999），建议所有用户升级。"
+			}), Want: []string{"unknown_advisory"}},
 		{Name: "semantic_error", Kind: "semantic", Point: "把“不修改远端”写成“直接修改远端”：依据与数字都对得上，系统校验报不出来",
 			Draft: variant(func(d *Draft) {
 				d.Items[iDryRun].Text = "`orbit deploy --dry-run` 预演一次部署，并直接把变更应用到远端环境。"

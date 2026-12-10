@@ -99,7 +99,7 @@
 - **后端对应**：审批流。
 - **主要风险**：批准没有绑定具体动作，批准后参数被修改；批准已经过期；需要审批的事项过多，审阅流于形式。
 - **控制要点**：批准记录绑定动作、资源、参数版本和有效条件；执行前重新核对；超时后按操作标识查询结果，再决定是否重试。
-- **详见**：[第 3 章](../part-1/03-design-principles.md)、[第 12 章](../part-3/12-durable-execution.md)、[第 19 章](../part-4/19-process-automation.md)（撰写中）。
+- **详见**：[第 3 章](../part-1/03-design-principles.md)、[第 12 章](../part-3/12-durable-execution.md)、[第 19 章](../part-4/19-process-automation.md)。
 
 ### 模式 10 计划-审核-执行
 

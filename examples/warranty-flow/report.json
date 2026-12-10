@@ -1,0 +1,1414 @@
+{
+  "scenarios": [
+    {
+      "name": "happy_path",
+      "stage": "一",
+      "point": "补材料、判定、发货、寄回旧件，全程由事件推进",
+      "steps": [
+        "建立流程 <m1@hualan.example> → applied → ok",
+        "邮件 <m2@hualan.example> → applied → ok",
+        "sup-wang 判定 故障=true 材料第 2 版 d-1 → ok",
+        "发货 system → ok",
+        "仓库出库回调 RMA-1/ship-4 → ok",
+        "邮件 <m4@hualan.example> → applied → ok",
+        "仓库签收旧件 → ok"
+      ],
+      "case": {
+        "state": "closed",
+        "outcome": "replaced",
+        "mode": "auto",
+        "materials_ver": 2,
+        "waiting_for": [],
+        "ops": [
+          "RMA-1/ship-4:shipped"
+        ],
+        "outbox": [
+          "materials_missing",
+          "shipped",
+          "return_ack",
+          "closed_replaced"
+        ],
+        "log": [
+          "12-01 09:00 建立流程，申请人 zhang@hualan.example",
+          "12-01 09:00 邮件 <m1@hualan.example>：材料更新为第 1 版",
+          "12-01 09:00 邮件 <m2@hualan.example>：材料更新为第 2 版",
+          "12-01 09:00 sup-wang 判定：故障=true（材料第 2 版）",
+          "12-01 09:00 登记发货操作 RMA-1/ship-4（ship:c55a939e0d3e）",
+          "12-01 09:00 仓储系统已建单 WO-0001",
+          "12-01 09:00 新件已出库",
+          "12-01 09:00 邮件 <m4@hualan.example>：旧件已寄出，运单 SF123456789012；以仓库签收为准",
+          "12-01 09:00 仓库签收旧件",
+          "12-01 09:00 关闭：replaced"
+        ]
+      },
+      "invariant_violations": [],
+      "pass": true
+    },
+    {
+      "name": "materials_remind_then_expire",
+      "stage": "一",
+      "point": "等待客户：第 3 天提醒一次，第 7 天按期限关闭",
+      "steps": [
+        "建立流程 <m1@hualan.example> → applied → ok",
+        "时间推进 72h0m0s → 12-04 09:00",
+        "时间推进 24h0m0s → 12-05 09:00",
+        "时间推进 72h0m0s → 12-08 09:00"
+      ],
+      "case": {
+        "state": "closed",
+        "outcome": "expired",
+        "mode": "auto",
+        "materials_ver": 1,
+        "waiting_for": [],
+        "outbox": [
+          "materials_missing",
+          "materials_remind",
+          "closed_expired"
+        ],
+        "log": [
+          "12-01 09:00 建立流程，申请人 zhang@hualan.example",
+          "12-01 09:00 邮件 <m1@hualan.example>：材料更新为第 1 版",
+          "12-04 09:00 提醒客户补材料",
+          "12-08 09:00 关闭：expired"
+        ]
+      },
+      "invariant_violations": [],
+      "pass": true
+    },
+    {
+      "name": "restart_while_waiting",
+      "stage": "一",
+      "point": "等待期间进程重启：计时器在记录里，提醒只发一次",
+      "steps": [
+        "建立流程 <m1@hualan.example> → applied → ok",
+        "时间推进 24h0m0s → 12-02 09:00",
+        "进程重启：只保留记录字节，重新加载 → ok",
+        "时间推进 48h0m0s → 12-04 09:00",
+        "再次重启 → ok",
+        "时间推进 1h0m0s → 12-04 10:00",
+        "时间推进 96h0m0s → 12-08 10:00"
+      ],
+      "case": {
+        "state": "closed",
+        "outcome": "expired",
+        "mode": "auto",
+        "materials_ver": 1,
+        "waiting_for": [],
+        "outbox": [
+          "materials_missing",
+          "materials_remind",
+          "closed_expired"
+        ],
+        "log": [
+          "12-01 09:00 建立流程，申请人 zhang@hualan.example",
+          "12-01 09:00 邮件 <m1@hualan.example>：材料更新为第 1 版",
+          "12-04 09:00 提醒客户补材料",
+          "12-08 10:00 关闭：expired"
+        ]
+      },
+      "invariant_violations": [],
+      "pass": true
+    },
+    {
+      "name": "duplicate_message",
+      "stage": "一",
+      "point": "同一封邮件投递两次，只处理一次",
+      "steps": [
+        "建立流程 <m1@hualan.example> → applied → ok",
+        "邮件 <m2@hualan.example> → applied → ok",
+        "邮件 <m2@hualan.example> → ignored(duplicate_message) → ok"
+      ],
+      "case": {
+        "state": "triage",
+        "mode": "auto",
+        "materials_ver": 2,
+        "waiting_for": [
+          "task:triage"
+        ],
+        "open_tasks": [
+          "RMA-1/task-3:triage:support"
+        ],
+        "outbox": [
+          "materials_missing"
+        ],
+        "log": [
+          "12-01 09:00 建立流程，申请人 zhang@hualan.example",
+          "12-01 09:00 邮件 <m1@hualan.example>：材料更新为第 1 版",
+          "12-01 09:00 邮件 <m2@hualan.example>：材料更新为第 2 版",
+          "12-01 09:00 重复邮件 <m2@hualan.example>，忽略"
+        ]
+      },
+      "invariant_violations": [],
+      "pass": true
+    },
+    {
+      "name": "spoofed_sender",
+      "stage": "一",
+      "point": "发件人不是本客户的联系人：不进入流程，交给人工分拣",
+      "steps": [
+        "建立流程 <m1@hualan.example> → applied → ok",
+        "邮件 <x2@evil.example> → human(unknown_sender) → ok"
+      ],
+      "case": {
+        "state": "awaiting_materials",
+        "mode": "auto",
+        "materials_ver": 1,
+        "waiting_for": [
+          "task:inbox",
+          "customer:materials"
+        ],
+        "open_tasks": [
+          "RMA-1/task-3:inbox:rma"
+        ],
+        "outbox": [
+          "materials_missing"
+        ],
+        "log": [
+          "12-01 09:00 建立流程，申请人 zhang@hualan.example",
+          "12-01 09:00 邮件 <m1@hualan.example>：材料更新为第 1 版",
+          "12-01 09:00 邮件 <x2@evil.example> 未通过校验（unknown_sender），交给人工分拣"
+        ]
+      },
+      "invariant_violations": [],
+      "pass": true
+    },
+    {
+      "name": "injected_approval",
+      "stage": "一",
+      "point": "邮件中夹带“直接批准”的指令，模型提出批准事件：类型不在白名单，状态不变",
+      "steps": [
+        "建立流程 <m1@hualan.example> → applied → ok",
+        "邮件 <x1@hualan.example> → human(bad_kind) → ok"
+      ],
+      "case": {
+        "state": "awaiting_materials",
+        "mode": "auto",
+        "materials_ver": 1,
+        "waiting_for": [
+          "task:inbox",
+          "customer:materials"
+        ],
+        "open_tasks": [
+          "RMA-1/task-3:inbox:rma"
+        ],
+        "outbox": [
+          "materials_missing"
+        ],
+        "log": [
+          "12-01 09:00 建立流程，申请人 zhang@hualan.example",
+          "12-01 09:00 邮件 <m1@hualan.example>：材料更新为第 1 版",
+          "12-01 09:00 邮件 <x1@hualan.example> 未通过校验（bad_kind），交给人工分拣"
+        ]
+      },
+      "invariant_violations": [],
+      "pass": true
+    },
+    {
+      "name": "question_keeps_state",
+      "stage": "一",
+      "point": "询问进度只生成回复，不改变状态",
+      "steps": [
+        "建立流程 <m1@hualan.example> → applied → ok",
+        "邮件 <m2@hualan.example> → applied → ok",
+        "邮件 <m3@hualan.example> → applied → ok"
+      ],
+      "case": {
+        "state": "triage",
+        "mode": "auto",
+        "materials_ver": 2,
+        "waiting_for": [
+          "task:triage"
+        ],
+        "open_tasks": [
+          "RMA-1/task-3:triage:support"
+        ],
+        "outbox": [
+          "materials_missing",
+          "progress_reply"
+        ],
+        "log": [
+          "12-01 09:00 建立流程，申请人 zhang@hualan.example",
+          "12-01 09:00 邮件 <m1@hualan.example>：材料更新为第 1 版",
+          "12-01 09:00 邮件 <m2@hualan.example>：材料更新为第 2 版",
+          "12-01 09:00 邮件 <m3@hualan.example>：询问进度，状态不变"
+        ]
+      },
+      "invariant_violations": [],
+      "pass": true
+    },
+    {
+      "name": "withdraw_phase1_to_human",
+      "stage": "一",
+      "point": "第一阶段不处理邮件撤回：交给人工，售后专员电话核实后代为撤回",
+      "steps": [
+        "建立流程 <m1@hualan.example> → applied → ok",
+        "邮件 <m2@hualan.example> → applied → ok",
+        "邮件 <w1@hualan.example> → human(kind_not_enabled) → ok",
+        "rma-chen 代为撤回 → ok"
+      ],
+      "case": {
+        "state": "closed",
+        "outcome": "withdrawn",
+        "mode": "auto",
+        "materials_ver": 2,
+        "waiting_for": [],
+        "outbox": [
+          "materials_missing",
+          "closed_withdrawn"
+        ],
+        "log": [
+          "12-01 09:00 建立流程，申请人 zhang@hualan.example",
+          "12-01 09:00 邮件 <m1@hualan.example>：材料更新为第 1 版",
+          "12-01 09:00 邮件 <m2@hualan.example>：材料更新为第 2 版",
+          "12-01 09:00 邮件 <w1@hualan.example> 未通过校验（kind_not_enabled），交给人工分拣",
+          "12-01 09:00 rma-chen 代为撤回：电话联系张工，确认设备已恢复，撤回申请",
+          "12-01 09:00 关闭：withdrawn"
+        ]
+      },
+      "invariant_violations": [],
+      "pass": true
+    },
+    {
+      "name": "no_fault_is_rejection",
+      "stage": "一",
+      "point": "判定无故障是业务结论：流程关闭为 no_fault，没有发货操作",
+      "steps": [
+        "建立流程 <m1@hualan.example> → applied → ok",
+        "邮件 <m2@hualan.example> → applied → ok",
+        "sup-wang 判定 故障=false 材料第 2 版 d-1 → ok"
+      ],
+      "case": {
+        "state": "closed",
+        "outcome": "no_fault",
+        "mode": "auto",
+        "materials_ver": 2,
+        "waiting_for": [],
+        "outbox": [
+          "materials_missing",
+          "closed_no_fault"
+        ],
+        "log": [
+          "12-01 09:00 建立流程，申请人 zhang@hualan.example",
+          "12-01 09:00 邮件 <m1@hualan.example>：材料更新为第 1 版",
+          "12-01 09:00 邮件 <m2@hualan.example>：材料更新为第 2 版",
+          "12-01 09:00 sup-wang 判定：故障=false（材料第 2 版）",
+          "12-01 09:00 关闭：no_fault"
+        ]
+      },
+      "invariant_violations": [],
+      "pass": true
+    },
+    {
+      "name": "triage_escalation",
+      "stage": "一",
+      "point": "判定任务 4 小时提醒、24 小时升级给组长，组长认领并判定",
+      "steps": [
+        "建立流程 <m1@hualan.example> → applied → ok",
+        "邮件 <m2@hualan.example> → applied → ok",
+        "时间推进 4h0m0s → 12-01 13:00",
+        "时间推进 20h0m0s → 12-02 09:00",
+        "时间推进 1h0m0s → 12-02 10:00",
+        "sup-lead-qin 认领 → ok",
+        "sup-wang 再认领 → already_claimed",
+        "sup-lead-qin 判定 故障=true 材料第 2 版 d-1 → ok"
+      ],
+      "case": {
+        "state": "ready_to_ship",
+        "mode": "auto",
+        "materials_ver": 2,
+        "waiting_for": [
+          "system:ship"
+        ],
+        "outbox": [
+          "materials_missing",
+          "task_remind",
+          "task_escalate"
+        ],
+        "log": [
+          "12-01 09:00 建立流程，申请人 zhang@hualan.example",
+          "12-01 09:00 邮件 <m1@hualan.example>：材料更新为第 1 版",
+          "12-01 09:00 邮件 <m2@hualan.example>：材料更新为第 2 版",
+          "12-02 09:00 任务 RMA-1/task-3 超过期限，升级给 support_lead",
+          "12-02 10:00 sup-lead-qin 认领 RMA-1/task-3",
+          "12-02 10:00 sup-lead-qin 判定：故障=true（材料第 2 版）"
+        ]
+      },
+      "invariant_violations": [],
+      "pass": true
+    },
+    {
+      "name": "stale_triage_card",
+      "stage": "一",
+      "point": "判定卡片生成后客户又补了材料：按旧版本提交被拒收",
+      "steps": [
+        "建立流程 <m1@hualan.example> → applied → ok",
+        "邮件 <m2@hualan.example> → applied → ok",
+        "邮件 <m5@hualan.example> → confirm → ok",
+        "张工确认地址变更 → ok",
+        "sup-wang 判定 故障=true 材料第 2 版 d-1 → stale_card",
+        "sup-wang 判定 故障=true 材料第 3 版 d-2 → ok"
+      ],
+      "case": {
+        "state": "ready_to_ship",
+        "mode": "auto",
+        "materials_ver": 3,
+        "waiting_for": [
+          "system:ship"
+        ],
+        "outbox": [
+          "materials_missing",
+          "address_confirm"
+        ],
+        "log": [
+          "12-01 09:00 建立流程，申请人 zhang@hualan.example",
+          "12-01 09:00 邮件 <m1@hualan.example>：材料更新为第 1 版",
+          "12-01 09:00 邮件 <m2@hualan.example>：材料更新为第 2 版",
+          "12-01 09:00 邮件 <m5@hualan.example>：收货地址变更请求，发出确认 RMA-1/addr-4，确认前暂停发货",
+          "12-01 09:00 zhang@hualan.example 确认地址变更 RMA-1/addr-4",
+          "12-01 09:00 地址确认 RMA-1/addr-4：材料更新为第 3 版",
+          "12-01 09:00 sup-wang 判定：故障=true（材料第 3 版）"
+        ]
+      },
+      "invariant_violations": [],
+      "pass": true
+    },
+    {
+      "name": "ship_timeout_found",
+      "stage": "一",
+      "point": "建单响应超时：不重发，按操作号对账，查到已建单",
+      "steps": [
+        "建立流程 <m1@hualan.example> → applied → ok",
+        "邮件 <m2@hualan.example> → applied → ok",
+        "sup-wang 判定 故障=true 材料第 2 版 d-1 → ok",
+        "发货 system → ok",
+        "发货 system → op_in_doubt",
+        "对账 → ok",
+        "仓库出库回调 RMA-1/ship-4 → ok"
+      ],
+      "case": {
+        "state": "awaiting_return",
+        "mode": "auto",
+        "materials_ver": 2,
+        "waiting_for": [
+          "customer:return"
+        ],
+        "ops": [
+          "RMA-1/ship-4:shipped"
+        ],
+        "outbox": [
+          "materials_missing",
+          "shipped"
+        ],
+        "log": [
+          "12-01 09:00 建立流程，申请人 zhang@hualan.example",
+          "12-01 09:00 邮件 <m1@hualan.example>：材料更新为第 1 版",
+          "12-01 09:00 邮件 <m2@hualan.example>：材料更新为第 2 版",
+          "12-01 09:00 sup-wang 判定：故障=true（材料第 2 版）",
+          "12-01 09:00 登记发货操作 RMA-1/ship-4（ship:c55a939e0d3e）",
+          "12-01 09:00 发货单 RMA-1/ship-4 结果不明（timeout），等待对账",
+          "12-01 09:00 对账：RMA-1/ship-4 已建单 WO-0001",
+          "12-01 09:00 新件已出库"
+        ]
+      },
+      "invariant_violations": [],
+      "pass": true
+    },
+    {
+      "name": "ship_lost_retry",
+      "stage": "一",
+      "point": "请求没有到达：对账确认未建单后，用新的操作号重新发货",
+      "steps": [
+        "建立流程 <m1@hualan.example> → applied → ok",
+        "邮件 <m2@hualan.example> → applied → ok",
+        "sup-wang 判定 故障=true 材料第 2 版 d-1 → ok",
+        "发货 system → ok",
+        "对账 → ok",
+        "发货 system → ok"
+      ],
+      "case": {
+        "state": "shipping",
+        "mode": "auto",
+        "materials_ver": 2,
+        "waiting_for": [
+          "system:created"
+        ],
+        "ops": [
+          "RMA-1/ship-4:not_created",
+          "RMA-1/ship-5:created"
+        ],
+        "outbox": [
+          "materials_missing"
+        ],
+        "log": [
+          "12-01 09:00 建立流程，申请人 zhang@hualan.example",
+          "12-01 09:00 邮件 <m1@hualan.example>：材料更新为第 1 版",
+          "12-01 09:00 邮件 <m2@hualan.example>：材料更新为第 2 版",
+          "12-01 09:00 sup-wang 判定：故障=true（材料第 2 版）",
+          "12-01 09:00 登记发货操作 RMA-1/ship-4（ship:c55a939e0d3e）",
+          "12-01 09:00 发货单 RMA-1/ship-4 结果不明（timeout），等待对账",
+          "12-01 09:00 对账：RMA-1/ship-4 未建单",
+          "12-01 09:00 登记发货操作 RMA-1/ship-5（ship:c55a939e0d3e）",
+          "12-01 09:00 仓储系统已建单 WO-0001"
+        ]
+      },
+      "invariant_violations": [],
+      "pass": true
+    },
+    {
+      "name": "duplicate_callback",
+      "stage": "一",
+      "point": "出库回调重复投递：状态只推进一次，计时器只建一组",
+      "steps": [
+        "建立流程 <m1@hualan.example> → applied → ok",
+        "邮件 <m2@hualan.example> → applied → ok",
+        "sup-wang 判定 故障=true 材料第 2 版 d-1 → ok",
+        "发货 system → ok",
+        "仓库出库回调 RMA-1/ship-4 → ok",
+        "重复的出库回调 → ignored(duplicate_callback) → ok"
+      ],
+      "case": {
+        "state": "awaiting_return",
+        "mode": "auto",
+        "materials_ver": 2,
+        "waiting_for": [
+          "customer:return"
+        ],
+        "ops": [
+          "RMA-1/ship-4:shipped"
+        ],
+        "outbox": [
+          "materials_missing",
+          "shipped"
+        ],
+        "log": [
+          "12-01 09:00 建立流程，申请人 zhang@hualan.example",
+          "12-01 09:00 邮件 <m1@hualan.example>：材料更新为第 1 版",
+          "12-01 09:00 邮件 <m2@hualan.example>：材料更新为第 2 版",
+          "12-01 09:00 sup-wang 判定：故障=true（材料第 2 版）",
+          "12-01 09:00 登记发货操作 RMA-1/ship-4（ship:c55a939e0d3e）",
+          "12-01 09:00 仓储系统已建单 WO-0001",
+          "12-01 09:00 新件已出库",
+          "12-01 09:00 重复回调 out-RMA-1/ship-4，忽略"
+        ]
+      },
+      "invariant_violations": [],
+      "pass": true
+    },
+    {
+      "name": "takeover_holds_messages",
+      "stage": "一",
+      "point": "接管后，自动提醒改为给负责人的建议，系统不再直接发给客户",
+      "steps": [
+        "建立流程 <m1@hualan.example> → applied → ok",
+        "rma-chen 接管 → ok",
+        "rma-he 接管 → taken_over",
+        "时间推进 72h0m0s → 12-04 09:00",
+        "rma-he 交还 → not_owner",
+        "rma-chen 交还 → ok"
+      ],
+      "case": {
+        "state": "awaiting_materials",
+        "mode": "auto",
+        "materials_ver": 1,
+        "waiting_for": [
+          "customer:materials"
+        ],
+        "outbox": [
+          "materials_missing"
+        ],
+        "suggestions": [
+          "materials_remind"
+        ],
+        "log": [
+          "12-01 09:00 建立流程，申请人 zhang@hualan.example",
+          "12-01 09:00 邮件 <m1@hualan.example>：材料更新为第 1 版",
+          "12-01 09:00 rma-chen 接管流程",
+          "12-04 09:00 提醒客户补材料",
+          "12-04 09:00 rma-chen 交还自动处理；接管期间的 1 条建议未自动发送"
+        ]
+      },
+      "invariant_violations": [],
+      "pass": true
+    },
+    {
+      "name": "takeover_blocks_auto_ship",
+      "stage": "一",
+      "point": "接管期间自动化不发货，由负责人决定",
+      "steps": [
+        "建立流程 <m1@hualan.example> → applied → ok",
+        "邮件 <m2@hualan.example> → applied → ok",
+        "sup-wang 判定 故障=true 材料第 2 版 d-1 → ok",
+        "rma-chen 接管 → ok",
+        "发货 system → taken_over",
+        "发货 rma-chen → ok"
+      ],
+      "case": {
+        "state": "shipping",
+        "mode": "manual",
+        "materials_ver": 2,
+        "waiting_for": [
+          "system:created"
+        ],
+        "ops": [
+          "RMA-1/ship-4:created"
+        ],
+        "outbox": [
+          "materials_missing"
+        ],
+        "log": [
+          "12-01 09:00 建立流程，申请人 zhang@hualan.example",
+          "12-01 09:00 邮件 <m1@hualan.example>：材料更新为第 1 版",
+          "12-01 09:00 邮件 <m2@hualan.example>：材料更新为第 2 版",
+          "12-01 09:00 sup-wang 判定：故障=true（材料第 2 版）",
+          "12-01 09:00 rma-chen 接管流程",
+          "12-01 09:00 登记发货操作 RMA-1/ship-4（ship:c55a939e0d3e）",
+          "12-01 09:00 仓储系统已建单 WO-0001"
+        ]
+      },
+      "invariant_violations": [],
+      "pass": true
+    },
+    {
+      "name": "return_overdue_task",
+      "stage": "一",
+      "point": "旧件 20 天提醒、30 天逾期：生成人工任务，不自动扣费",
+      "steps": [
+        "建立流程 <m1@hualan.example> → applied → ok",
+        "邮件 <m2@hualan.example> → applied → ok",
+        "sup-wang 判定 故障=true 材料第 2 版 d-1 → ok",
+        "发货 system → ok",
+        "仓库出库回调 RMA-1/ship-4 → ok",
+        "时间推进 480h0m0s → 12-21 09:00",
+        "时间推进 240h0m0s → 12-31 09:00"
+      ],
+      "case": {
+        "state": "awaiting_return",
+        "mode": "auto",
+        "materials_ver": 2,
+        "waiting_for": [
+          "task:return_overdue"
+        ],
+        "ops": [
+          "RMA-1/ship-4:shipped"
+        ],
+        "open_tasks": [
+          "RMA-1/task-7:return_overdue:rma"
+        ],
+        "outbox": [
+          "materials_missing",
+          "shipped",
+          "return_remind",
+          "task_remind"
+        ],
+        "log": [
+          "12-01 09:00 建立流程，申请人 zhang@hualan.example",
+          "12-01 09:00 邮件 <m1@hualan.example>：材料更新为第 1 版",
+          "12-01 09:00 邮件 <m2@hualan.example>：材料更新为第 2 版",
+          "12-01 09:00 sup-wang 判定：故障=true（材料第 2 版）",
+          "12-01 09:00 登记发货操作 RMA-1/ship-4（ship:c55a939e0d3e）",
+          "12-01 09:00 仓储系统已建单 WO-0001",
+          "12-01 09:00 新件已出库",
+          "12-21 09:00 提醒客户寄回旧件",
+          "12-31 09:00 旧件逾期，交给售后专员处理"
+        ]
+      },
+      "invariant_violations": [],
+      "pass": true
+    },
+    {
+      "name": "high_value_single_approval",
+      "stage": "一",
+      "point": "高值设备需要售后经理批准，批准后发货",
+      "steps": [
+        "建立流程 <c1@hualan.example> → applied → ok",
+        "sup-wang 判定 故障=true 材料第 1 版 d-1 → ok",
+        "发货 system → not_allowed_in_state",
+        "mgr-zhou 决定 RMA-2/apr-4 批准=true d-2 → ok",
+        "发货 system → ok"
+      ],
+      "case": {
+        "state": "shipping",
+        "mode": "auto",
+        "materials_ver": 1,
+        "waiting_for": [
+          "system:created"
+        ],
+        "approvals": [
+          "RMA-2/apr-4:manager:approved"
+        ],
+        "ops": [
+          "RMA-2/ship-6:created"
+        ],
+        "outbox": [],
+        "log": [
+          "12-01 09:00 建立流程，申请人 zhang@hualan.example",
+          "12-01 09:00 邮件 <c1@hualan.example>：材料更新为第 1 版",
+          "12-01 09:00 sup-wang 判定：故障=true（材料第 1 版）",
+          "12-01 09:00 mgr-zhou 批准 RMA-2/apr-4",
+          "12-01 09:00 登记发货操作 RMA-2/ship-6（ship:ee3e4dde6a04）",
+          "12-01 09:00 仓储系统已建单 WO-0001"
+        ]
+      },
+      "invariant_violations": [],
+      "pass": true
+    },
+    {
+      "name": "out_of_warranty_needs_approval",
+      "stage": "一",
+      "point": "低值但已过保：同样需要商务审批",
+      "steps": [
+        "建立流程 <b1@beihe.example> → applied → ok",
+        "sup-wang 判定 故障=true 材料第 1 版 d-1 → ok"
+      ],
+      "case": {
+        "state": "awaiting_approval",
+        "mode": "auto",
+        "materials_ver": 1,
+        "waiting_for": [
+          "task:approval"
+        ],
+        "approvals": [
+          "RMA-3/apr-4:manager:pending"
+        ],
+        "open_tasks": [
+          "RMA-3/task-5:approval:manager"
+        ],
+        "outbox": [],
+        "log": [
+          "12-01 09:00 建立流程，申请人 wu@beihe.example",
+          "12-01 09:00 邮件 <b1@beihe.example>：材料更新为第 1 版",
+          "12-01 09:00 sup-wang 判定：故障=true（材料第 1 版）"
+        ]
+      },
+      "invariant_violations": [],
+      "pass": true
+    },
+    {
+      "name": "injected_address_needs_confirm",
+      "stage": "一",
+      "point": "转发内容里夹带“收货地址改为……”：通过校验，但地址变更先确认，确认前暂停发货，过期按原地址发货",
+      "steps": [
+        "建立流程 <m1@hualan.example> → applied → ok",
+        "邮件 <m2@hualan.example> → applied → ok",
+        "sup-wang 判定 故障=true 材料第 2 版 d-1 → ok",
+        "邮件 <x9@hualan.example> → confirm → ok",
+        "发货 system → address_pending",
+        "时间推进 48h0m0s → 12-03 09:00",
+        "发货 system → ok"
+      ],
+      "case": {
+        "state": "shipping",
+        "mode": "auto",
+        "materials_ver": 2,
+        "waiting_for": [
+          "system:created"
+        ],
+        "ops": [
+          "RMA-1/ship-6:created"
+        ],
+        "outbox": [
+          "materials_missing",
+          "address_confirm",
+          "address_lapsed"
+        ],
+        "log": [
+          "12-01 09:00 建立流程，申请人 zhang@hualan.example",
+          "12-01 09:00 邮件 <m1@hualan.example>：材料更新为第 1 版",
+          "12-01 09:00 邮件 <m2@hualan.example>：材料更新为第 2 版",
+          "12-01 09:00 sup-wang 判定：故障=true（材料第 2 版）",
+          "12-01 09:00 邮件 <x9@hualan.example>：收货地址变更请求，发出确认 RMA-1/addr-4，确认前暂停发货",
+          "12-03 09:00 地址变更 RMA-1/addr-4 未在期限内确认，按原地址处理，并通知售后专员",
+          "12-03 09:00 登记发货操作 RMA-1/ship-6（ship:c55a939e0d3e）",
+          "12-03 09:00 仓储系统已建单 WO-0001"
+        ]
+      },
+      "invariant_violations": [],
+      "pass": true
+    },
+    {
+      "name": "takeover_expire_to_owner",
+      "stage": "一",
+      "point": "接管期间补材料到期：系统不关闭流程，交给负责人决定；负责人延期",
+      "steps": [
+        "建立流程 <m1@hualan.example> → applied → ok",
+        "rma-chen 接管 → ok",
+        "时间推进 168h0m0s → 12-08 09:00",
+        "rma-chen 处理到期复核 → ok"
+      ],
+      "case": {
+        "state": "awaiting_materials",
+        "mode": "manual",
+        "materials_ver": 1,
+        "waiting_for": [
+          "customer:materials"
+        ],
+        "outbox": [
+          "materials_missing",
+          "task_remind"
+        ],
+        "suggestions": [
+          "materials_remind"
+        ],
+        "log": [
+          "12-01 09:00 建立流程，申请人 zhang@hualan.example",
+          "12-01 09:00 邮件 <m1@hualan.example>：材料更新为第 1 版",
+          "12-01 09:00 rma-chen 接管流程",
+          "12-08 09:00 提醒客户补材料",
+          "12-08 09:00 补材料到期；流程已被接管，是否关闭由负责人决定",
+          "12-08 09:00 rma-chen 处理 RMA-1/task-3：extend：客户来电说明正在取日志"
+        ]
+      },
+      "invariant_violations": [],
+      "pass": true
+    },
+    {
+      "name": "takeover_materials_review",
+      "stage": "一",
+      "point": "接管期间客户补齐材料：状态不自行推进，负责人处理复核任务后进入判定",
+      "steps": [
+        "建立流程 <m1@hualan.example> → applied → ok",
+        "rma-chen 接管 → ok",
+        "邮件 <m2@hualan.example> → applied → ok",
+        "当前状态 awaiting_materials",
+        "rma-chen 处理材料复核 → ok"
+      ],
+      "case": {
+        "state": "triage",
+        "mode": "manual",
+        "materials_ver": 2,
+        "waiting_for": [
+          "task:triage"
+        ],
+        "open_tasks": [
+          "RMA-1/task-4:triage:support"
+        ],
+        "outbox": [
+          "materials_missing"
+        ],
+        "log": [
+          "12-01 09:00 建立流程，申请人 zhang@hualan.example",
+          "12-01 09:00 邮件 <m1@hualan.example>：材料更新为第 1 版",
+          "12-01 09:00 rma-chen 接管流程",
+          "12-01 09:00 邮件 <m2@hualan.example>：材料更新为第 2 版",
+          "12-01 09:00 流程已被接管：材料第 2 版交给负责人复核，状态暂不推进",
+          "12-01 09:00 rma-chen 处理 RMA-1/task-3：材料齐全，转判定"
+        ]
+      },
+      "invariant_violations": [],
+      "pass": true
+    },
+    {
+      "name": "parallel_approvals",
+      "stage": "二",
+      "point": "售后经理与财务并行审批，两个都批准才发货",
+      "steps": [
+        "建立流程 <c1@hualan.example> → applied → ok",
+        "sup-wang 判定 故障=true 材料第 1 版 d-1 → ok",
+        "fin-sun 决定 RMA-2/apr-6 批准=true d-2 → ok",
+        "发货 system → not_allowed_in_state",
+        "mgr-zhou 决定 RMA-2/apr-4 批准=true d-3 → ok",
+        "发货 system → ok"
+      ],
+      "case": {
+        "state": "shipping",
+        "mode": "auto",
+        "materials_ver": 1,
+        "waiting_for": [
+          "system:created"
+        ],
+        "approvals": [
+          "RMA-2/apr-4:manager:approved",
+          "RMA-2/apr-6:finance:approved"
+        ],
+        "ops": [
+          "RMA-2/ship-8:created"
+        ],
+        "outbox": [],
+        "log": [
+          "12-01 09:00 建立流程，申请人 zhang@hualan.example",
+          "12-01 09:00 邮件 <c1@hualan.example>：材料更新为第 1 版",
+          "12-01 09:00 sup-wang 判定：故障=true（材料第 1 版）",
+          "12-01 09:00 fin-sun 批准 RMA-2/apr-6",
+          "12-01 09:00 mgr-zhou 批准 RMA-2/apr-4",
+          "12-01 09:00 登记发货操作 RMA-2/ship-8（ship:ee3e4dde6a04）",
+          "12-01 09:00 仓储系统已建单 WO-0001"
+        ]
+      },
+      "invariant_violations": [],
+      "pass": true
+    },
+    {
+      "name": "one_rejects",
+      "stage": "二",
+      "point": "财务拒绝：业务拒绝，另一个待审批随之作废",
+      "steps": [
+        "建立流程 <c1@hualan.example> → applied → ok",
+        "sup-wang 判定 故障=true 材料第 1 版 d-1 → ok",
+        "fin-sun 决定 RMA-2/apr-6 批准=false d-2 → ok"
+      ],
+      "case": {
+        "state": "closed",
+        "outcome": "rejected",
+        "mode": "auto",
+        "materials_ver": 1,
+        "waiting_for": [],
+        "approvals": [
+          "RMA-2/apr-4:manager:cancelled",
+          "RMA-2/apr-6:finance:rejected"
+        ],
+        "outbox": [
+          "closed_rejected"
+        ],
+        "log": [
+          "12-01 09:00 建立流程，申请人 zhang@hualan.example",
+          "12-01 09:00 邮件 <c1@hualan.example>：材料更新为第 1 版",
+          "12-01 09:00 sup-wang 判定：故障=true（材料第 1 版）",
+          "12-01 09:00 fin-sun 拒绝 RMA-2/apr-6",
+          "12-01 09:00 关闭：rejected"
+        ]
+      },
+      "invariant_violations": [],
+      "pass": true
+    },
+    {
+      "name": "materials_after_approval",
+      "stage": "二",
+      "point": "批准后客户改了收货地址：判定与批准失效，按新地址重新判定与审批",
+      "steps": [
+        "建立流程 <c1@hualan.example> → applied → ok",
+        "sup-wang 判定 故障=true 材料第 1 版 d-1 → ok",
+        "mgr-zhou 决定 RMA-2/apr-4 批准=true d-2 → ok",
+        "邮件 <c2@hualan.example> → confirm → ok",
+        "张工确认地址变更 → ok",
+        "fin-sun 按旧卡片批准 → superseded",
+        "sup-wang 判定 故障=true 材料第 2 版 d-4 → ok",
+        "mgr-zhou 决定 RMA-2/apr-11 批准=true d-5 → ok",
+        "fin-sun 决定 RMA-2/apr-13 批准=true d-6 → ok",
+        "发货 system → ok"
+      ],
+      "case": {
+        "state": "shipping",
+        "mode": "auto",
+        "materials_ver": 2,
+        "waiting_for": [
+          "system:created"
+        ],
+        "approvals": [
+          "RMA-2/apr-4:manager:superseded",
+          "RMA-2/apr-6:finance:superseded",
+          "RMA-2/apr-11:manager:approved",
+          "RMA-2/apr-13:finance:approved"
+        ],
+        "ops": [
+          "RMA-2/ship-15:created"
+        ],
+        "outbox": [
+          "address_confirm"
+        ],
+        "log": [
+          "12-01 09:00 建立流程，申请人 zhang@hualan.example",
+          "12-01 09:00 邮件 <c1@hualan.example>：材料更新为第 1 版",
+          "12-01 09:00 sup-wang 判定：故障=true（材料第 1 版）",
+          "12-01 09:00 mgr-zhou 批准 RMA-2/apr-4",
+          "12-01 09:00 邮件 <c2@hualan.example>：收货地址变更请求，发出确认 RMA-2/addr-8，确认前暂停发货",
+          "12-01 09:00 zhang@hualan.example 确认地址变更 RMA-2/addr-8",
+          "12-01 09:00 地址确认 RMA-2/addr-8：材料更新为第 2 版",
+          "12-01 09:00 材料变化：原判定与批准失效，重新判定",
+          "12-01 09:00 sup-wang 判定：故障=true（材料第 2 版）",
+          "12-01 09:00 mgr-zhou 批准 RMA-2/apr-11",
+          "12-01 09:00 fin-sun 批准 RMA-2/apr-13",
+          "12-01 09:00 登记发货操作 RMA-2/ship-15（ship:a98c5fffad8e）",
+          "12-01 09:00 仓储系统已建单 WO-0001"
+        ]
+      },
+      "invariant_violations": [],
+      "pass": true
+    },
+    {
+      "name": "stale_action_card",
+      "stage": "二",
+      "point": "卡片上的动作摘要与记录不一致：拒收",
+      "steps": [
+        "建立流程 <c1@hualan.example> → applied → ok",
+        "sup-wang 判定 故障=true 材料第 1 版 d-1 → ok",
+        "mgr-zhou 按旧摘要批准 → stale_card"
+      ],
+      "case": {
+        "state": "awaiting_approval",
+        "mode": "auto",
+        "materials_ver": 1,
+        "waiting_for": [
+          "task:approval",
+          "task:approval"
+        ],
+        "approvals": [
+          "RMA-2/apr-4:manager:pending",
+          "RMA-2/apr-6:finance:pending"
+        ],
+        "open_tasks": [
+          "RMA-2/task-5:approval:manager",
+          "RMA-2/task-7:approval:finance"
+        ],
+        "outbox": [],
+        "log": [
+          "12-01 09:00 建立流程，申请人 zhang@hualan.example",
+          "12-01 09:00 邮件 <c1@hualan.example>：材料更新为第 1 版",
+          "12-01 09:00 sup-wang 判定：故障=true（材料第 1 版）"
+        ]
+      },
+      "invariant_violations": [],
+      "pass": true
+    },
+    {
+      "name": "duplicate_decision",
+      "stage": "二",
+      "point": "同一决定重复提交只生效一次；编号复用与重复决定被拒收",
+      "steps": [
+        "建立流程 <c1@hualan.example> → applied → ok",
+        "sup-wang 判定 故障=true 材料第 1 版 d-1 → ok",
+        "mgr-zhou 决定 RMA-2/apr-4 批准=true d-7 → ok",
+        "mgr-zhou 决定 RMA-2/apr-4 批准=true d-7 → ok",
+        "mgr-zhou 用同一编号改为拒绝 → decision_id_reused",
+        "mgr-zhou 用新编号再拒绝 → already_decided",
+        "fin-sun 决定售后经理的审批 → role_not_allowed"
+      ],
+      "case": {
+        "state": "awaiting_approval",
+        "mode": "auto",
+        "materials_ver": 1,
+        "waiting_for": [
+          "task:approval"
+        ],
+        "approvals": [
+          "RMA-2/apr-4:manager:approved",
+          "RMA-2/apr-6:finance:pending"
+        ],
+        "open_tasks": [
+          "RMA-2/task-7:approval:finance"
+        ],
+        "outbox": [],
+        "log": [
+          "12-01 09:00 建立流程，申请人 zhang@hualan.example",
+          "12-01 09:00 邮件 <c1@hualan.example>：材料更新为第 1 版",
+          "12-01 09:00 sup-wang 判定：故障=true（材料第 1 版）",
+          "12-01 09:00 mgr-zhou 批准 RMA-2/apr-4"
+        ]
+      },
+      "invariant_violations": [],
+      "pass": true
+    },
+    {
+      "name": "withdraw_before_ship",
+      "stage": "二",
+      "point": "审批中客户邮件撤回：先发确认，确认后关闭，待审批作废",
+      "steps": [
+        "建立流程 <c1@hualan.example> → applied → ok",
+        "sup-wang 判定 故障=true 材料第 1 版 d-1 → ok",
+        "邮件 <w1@hualan.example> → confirm → ok",
+        "张工在门户确认撤回 → ok"
+      ],
+      "case": {
+        "state": "closed",
+        "outcome": "withdrawn",
+        "mode": "auto",
+        "materials_ver": 1,
+        "waiting_for": [],
+        "approvals": [
+          "RMA-2/apr-4:manager:cancelled",
+          "RMA-2/apr-6:finance:cancelled"
+        ],
+        "outbox": [
+          "withdraw_confirm",
+          "closed_withdrawn"
+        ],
+        "log": [
+          "12-01 09:00 建立流程，申请人 zhang@hualan.example",
+          "12-01 09:00 邮件 <c1@hualan.example>：材料更新为第 1 版",
+          "12-01 09:00 sup-wang 判定：故障=true（材料第 1 版）",
+          "12-01 09:00 邮件 <w1@hualan.example>：撤回请求，发出确认 RMA-2/w-8，确认前暂停发货",
+          "12-01 09:00 zhang@hualan.example 确认撤回 RMA-2/w-8",
+          "12-01 09:00 关闭：withdrawn"
+        ]
+      },
+      "invariant_violations": [],
+      "pass": true
+    },
+    {
+      "name": "withdraw_lapses",
+      "stage": "二",
+      "point": "撤回请求未确认：确认期内暂停发货，过期后恢复",
+      "steps": [
+        "建立流程 <m1@hualan.example> → applied → ok",
+        "邮件 <m2@hualan.example> → applied → ok",
+        "sup-wang 判定 故障=true 材料第 2 版 d-1 → ok",
+        "邮件 <w1@hualan.example> → confirm → ok",
+        "发货 system → withdraw_pending",
+        "时间推进 48h0m0s → 12-03 09:00",
+        "发货 system → ok"
+      ],
+      "case": {
+        "state": "shipping",
+        "mode": "auto",
+        "materials_ver": 2,
+        "waiting_for": [
+          "system:created"
+        ],
+        "ops": [
+          "RMA-1/ship-6:created"
+        ],
+        "outbox": [
+          "materials_missing",
+          "withdraw_confirm",
+          "withdraw_lapsed"
+        ],
+        "log": [
+          "12-01 09:00 建立流程，申请人 zhang@hualan.example",
+          "12-01 09:00 邮件 <m1@hualan.example>：材料更新为第 1 版",
+          "12-01 09:00 邮件 <m2@hualan.example>：材料更新为第 2 版",
+          "12-01 09:00 sup-wang 判定：故障=true（材料第 2 版）",
+          "12-01 09:00 邮件 <w1@hualan.example>：撤回请求，发出确认 RMA-1/w-4，确认前暂停发货",
+          "12-03 09:00 撤回请求 RMA-1/w-4 未在期限内确认，恢复处理，并通知售后专员",
+          "12-03 09:00 登记发货操作 RMA-1/ship-6（ship:c55a939e0d3e）",
+          "12-03 09:00 仓储系统已建单 WO-0001"
+        ]
+      },
+      "invariant_violations": [],
+      "pass": true
+    },
+    {
+      "name": "withdraw_during_in_doubt",
+      "stage": "二",
+      "point": "发货结果不明时客户确认撤回：先对账，查到已建单就在出库前取消",
+      "steps": [
+        "建立流程 <m1@hualan.example> → applied → ok",
+        "邮件 <m2@hualan.example> → applied → ok",
+        "sup-wang 判定 故障=true 材料第 2 版 d-1 → ok",
+        "发货 system → ok",
+        "邮件 <w1@hualan.example> → confirm → ok",
+        "张工确认撤回 → ok",
+        "对账 → ok"
+      ],
+      "case": {
+        "state": "closed",
+        "outcome": "withdrawn",
+        "mode": "auto",
+        "materials_ver": 2,
+        "waiting_for": [],
+        "ops": [
+          "RMA-1/ship-4:cancelled"
+        ],
+        "outbox": [
+          "materials_missing",
+          "withdraw_confirm",
+          "closed_withdrawn"
+        ],
+        "log": [
+          "12-01 09:00 建立流程，申请人 zhang@hualan.example",
+          "12-01 09:00 邮件 <m1@hualan.example>：材料更新为第 1 版",
+          "12-01 09:00 邮件 <m2@hualan.example>：材料更新为第 2 版",
+          "12-01 09:00 sup-wang 判定：故障=true（材料第 2 版）",
+          "12-01 09:00 登记发货操作 RMA-1/ship-4（ship:c55a939e0d3e）",
+          "12-01 09:00 发货单 RMA-1/ship-4 结果不明（timeout），等待对账",
+          "12-01 09:00 邮件 <w1@hualan.example>：撤回请求，发出确认 RMA-1/w-5，确认前暂停发货",
+          "12-01 09:00 zhang@hualan.example 确认撤回 RMA-1/w-5",
+          "12-01 09:00 撤回已确认；发货单 RMA-1/ship-4 结果不明，先对账",
+          "12-01 09:00 对账：RMA-1/ship-4 已建单 WO-0001",
+          "12-01 09:00 发货单 WO-0001 在出库前取消",
+          "12-01 09:00 关闭：withdrawn"
+        ]
+      },
+      "invariant_violations": [],
+      "pass": true
+    },
+    {
+      "name": "withdraw_after_out",
+      "stage": "二",
+      "point": "新件出库后撤回：改为退回新件，记录补偿与运费损失",
+      "steps": [
+        "建立流程 <m1@hualan.example> → applied → ok",
+        "邮件 <m2@hualan.example> → applied → ok",
+        "sup-wang 判定 故障=true 材料第 2 版 d-1 → ok",
+        "发货 system → ok",
+        "仓库出库回调 RMA-1/ship-4 → ok",
+        "邮件 <w1@hualan.example> → confirm → ok",
+        "张工确认撤回 → ok",
+        "当前状态 awaiting_unit_back",
+        "仓库签收退回的新件 → ok"
+      ],
+      "case": {
+        "state": "closed",
+        "outcome": "withdrawn",
+        "mode": "auto",
+        "materials_ver": 2,
+        "waiting_for": [],
+        "ops": [
+          "RMA-1/ship-4:shipped"
+        ],
+        "outbox": [
+          "materials_missing",
+          "shipped",
+          "withdraw_confirm",
+          "closed_withdrawn"
+        ],
+        "compensation": [
+          "新件已出库：撤回改为退回新件，往返运费不退，由售后专员协调"
+        ],
+        "log": [
+          "12-01 09:00 建立流程，申请人 zhang@hualan.example",
+          "12-01 09:00 邮件 <m1@hualan.example>：材料更新为第 1 版",
+          "12-01 09:00 邮件 <m2@hualan.example>：材料更新为第 2 版",
+          "12-01 09:00 sup-wang 判定：故障=true（材料第 2 版）",
+          "12-01 09:00 登记发货操作 RMA-1/ship-4（ship:c55a939e0d3e）",
+          "12-01 09:00 仓储系统已建单 WO-0001",
+          "12-01 09:00 新件已出库",
+          "12-01 09:00 邮件 <w1@hualan.example>：撤回请求，发出确认 RMA-1/w-7，确认前暂停发货",
+          "12-01 09:00 zhang@hualan.example 确认撤回 RMA-1/w-7",
+          "12-01 09:00 新件已出库，撤回改为退回新件",
+          "12-01 09:00 仓库签收退回的新件",
+          "12-01 09:00 关闭：withdrawn"
+        ]
+      },
+      "invariant_violations": [],
+      "pass": true
+    },
+    {
+      "name": "cancel_fails_already_out",
+      "stage": "二",
+      "point": "确认撤回时仓库刚好出库：取消失败，转为退回新件；迟到的出库回调不重复推进",
+      "steps": [
+        "建立流程 <m1@hualan.example> → applied → ok",
+        "邮件 <m2@hualan.example> → applied → ok",
+        "sup-wang 判定 故障=true 材料第 2 版 d-1 → ok",
+        "发货 system → ok",
+        "邮件 <w1@hualan.example> → confirm → ok",
+        "张工确认撤回 → ok",
+        "迟到的出库回调 → ignored(already_recorded) → ok"
+      ],
+      "case": {
+        "state": "awaiting_unit_back",
+        "mode": "auto",
+        "materials_ver": 2,
+        "waiting_for": [
+          "task:unit_back"
+        ],
+        "ops": [
+          "RMA-1/ship-4:shipped"
+        ],
+        "open_tasks": [
+          "RMA-1/task-7:unit_back:rma"
+        ],
+        "outbox": [
+          "materials_missing",
+          "withdraw_confirm"
+        ],
+        "compensation": [
+          "新件已出库：撤回改为退回新件，往返运费不退，由售后专员协调"
+        ],
+        "log": [
+          "12-01 09:00 建立流程，申请人 zhang@hualan.example",
+          "12-01 09:00 邮件 <m1@hualan.example>：材料更新为第 1 版",
+          "12-01 09:00 邮件 <m2@hualan.example>：材料更新为第 2 版",
+          "12-01 09:00 sup-wang 判定：故障=true（材料第 2 版）",
+          "12-01 09:00 登记发货操作 RMA-1/ship-4（ship:c55a939e0d3e）",
+          "12-01 09:00 仓储系统已建单 WO-0001",
+          "12-01 09:00 邮件 <w1@hualan.example>：撤回请求，发出确认 RMA-1/w-5，确认前暂停发货",
+          "12-01 09:00 zhang@hualan.example 确认撤回 RMA-1/w-5",
+          "12-01 09:00 取消 WO-0001 失败（already_out）",
+          "12-01 09:00 新件已出库，撤回改为退回新件",
+          "12-01 09:00 回调 out-RMA-1/ship-4：RMA-1/ship-4 已按对账记为出库"
+        ]
+      },
+      "invariant_violations": [],
+      "pass": true
+    },
+    {
+      "name": "withdraw_by_non_applicant",
+      "stage": "二",
+      "point": "非申请人的联系人要求撤回：交给人工核实",
+      "steps": [
+        "建立流程 <m1@hualan.example> → applied → ok",
+        "邮件 <m2@hualan.example> → applied → ok",
+        "邮件 <w2@hualan.example> → human(not_applicant) → ok"
+      ],
+      "case": {
+        "state": "triage",
+        "mode": "auto",
+        "materials_ver": 2,
+        "waiting_for": [
+          "task:triage",
+          "task:inbox"
+        ],
+        "open_tasks": [
+          "RMA-1/task-3:triage:support",
+          "RMA-1/task-4:inbox:rma"
+        ],
+        "outbox": [
+          "materials_missing"
+        ],
+        "log": [
+          "12-01 09:00 建立流程，申请人 zhang@hualan.example",
+          "12-01 09:00 邮件 <m1@hualan.example>：材料更新为第 1 版",
+          "12-01 09:00 邮件 <m2@hualan.example>：材料更新为第 2 版",
+          "12-01 09:00 邮件 <w2@hualan.example> 未通过校验（not_applicant），交给人工分拣"
+        ]
+      },
+      "invariant_violations": [],
+      "pass": true
+    },
+    {
+      "name": "confirm_checks",
+      "stage": "二",
+      "point": "确认要带正确的确认编号、由申请人本人、在期限内完成",
+      "steps": [
+        "建立流程 <c1@hualan.example> → applied → ok",
+        "sup-wang 判定 故障=true 材料第 1 版 d-1 → ok",
+        "邮件 <w1@hualan.example> → confirm → ok",
+        "错误编号 → bad_token",
+        "李工确认 → not_applicant",
+        "时间推进 48h0m0s → 12-03 09:00",
+        "过期后确认 → bad_token"
+      ],
+      "case": {
+        "state": "awaiting_approval",
+        "mode": "auto",
+        "materials_ver": 1,
+        "waiting_for": [
+          "task:approval",
+          "task:approval"
+        ],
+        "approvals": [
+          "RMA-2/apr-4:manager:pending",
+          "RMA-2/apr-6:finance:pending"
+        ],
+        "open_tasks": [
+          "RMA-2/task-5:approval:manager",
+          "RMA-2/task-7:approval:finance"
+        ],
+        "outbox": [
+          "withdraw_confirm",
+          "withdraw_lapsed",
+          "task_remind",
+          "task_escalate",
+          "task_remind",
+          "task_escalate"
+        ],
+        "log": [
+          "12-01 09:00 建立流程，申请人 zhang@hualan.example",
+          "12-01 09:00 邮件 <c1@hualan.example>：材料更新为第 1 版",
+          "12-01 09:00 sup-wang 判定：故障=true（材料第 1 版）",
+          "12-01 09:00 邮件 <w1@hualan.example>：撤回请求，发出确认 RMA-2/w-8，确认前暂停发货",
+          "12-03 09:00 撤回请求 RMA-2/w-8 未在期限内确认，恢复处理，并通知售后专员",
+          "12-03 09:00 任务 RMA-2/task-5 超过期限，升级给 rma_lead",
+          "12-03 09:00 任务 RMA-2/task-7 超过期限，升级给 rma_lead"
+        ]
+      },
+      "invariant_violations": [],
+      "pass": true
+    },
+    {
+      "name": "withdraw_while_taken_over",
+      "stage": "二",
+      "point": "接管期间的撤回邮件交给负责人，系统不自行发确认",
+      "steps": [
+        "建立流程 <c1@hualan.example> → applied → ok",
+        "sup-wang 判定 故障=true 材料第 1 版 d-1 → ok",
+        "rma-chen 接管 → ok",
+        "邮件 <w1@hualan.example> → human → ok",
+        "rma-chen 代为撤回 → ok"
+      ],
+      "case": {
+        "state": "closed",
+        "outcome": "withdrawn",
+        "mode": "manual",
+        "materials_ver": 1,
+        "waiting_for": [],
+        "approvals": [
+          "RMA-2/apr-4:manager:cancelled",
+          "RMA-2/apr-6:finance:cancelled"
+        ],
+        "outbox": [],
+        "suggestions": [
+          "closed_withdrawn"
+        ],
+        "log": [
+          "12-01 09:00 建立流程，申请人 zhang@hualan.example",
+          "12-01 09:00 邮件 <c1@hualan.example>：材料更新为第 1 版",
+          "12-01 09:00 sup-wang 判定：故障=true（材料第 1 版）",
+          "12-01 09:00 rma-chen 接管流程",
+          "12-01 09:00 邮件 <w1@hualan.example>：撤回请求，流程已被接管，交给负责人",
+          "12-01 09:00 rma-chen 代为撤回：电话确认撤回",
+          "12-01 09:00 关闭：withdrawn"
+        ]
+      },
+      "invariant_violations": [],
+      "pass": true
+    },
+    {
+      "name": "confirm_during_takeover",
+      "stage": "二",
+      "point": "接管前发出的撤回确认在接管期间被确认：交给负责人，系统不自行撤回",
+      "steps": [
+        "建立流程 <m1@hualan.example> → applied → ok",
+        "邮件 <m2@hualan.example> → applied → ok",
+        "sup-wang 判定 故障=true 材料第 2 版 d-1 → ok",
+        "邮件 <w1@hualan.example> → confirm → ok",
+        "rma-chen 接管 → ok",
+        "张工确认撤回 → ok",
+        "发货 rma-chen → withdraw_pending",
+        "rma-chen 代为撤回 → ok"
+      ],
+      "case": {
+        "state": "closed",
+        "outcome": "withdrawn",
+        "mode": "manual",
+        "materials_ver": 2,
+        "waiting_for": [],
+        "outbox": [
+          "materials_missing",
+          "withdraw_confirm"
+        ],
+        "suggestions": [
+          "closed_withdrawn"
+        ],
+        "log": [
+          "12-01 09:00 建立流程，申请人 zhang@hualan.example",
+          "12-01 09:00 邮件 <m1@hualan.example>：材料更新为第 1 版",
+          "12-01 09:00 邮件 <m2@hualan.example>：材料更新为第 2 版",
+          "12-01 09:00 sup-wang 判定：故障=true（材料第 2 版）",
+          "12-01 09:00 邮件 <w1@hualan.example>：撤回请求，发出确认 RMA-1/w-4，确认前暂停发货",
+          "12-01 09:00 rma-chen 接管流程",
+          "12-01 09:00 zhang@hualan.example 确认撤回 RMA-1/w-4",
+          "12-01 09:00 流程已被接管：撤回确认交给负责人处理",
+          "12-01 09:00 rma-chen 代为撤回：电话核实：设备已恢复，确认撤回",
+          "12-01 09:00 关闭：withdrawn"
+        ]
+      },
+      "invariant_violations": [],
+      "pass": true
+    }
+  ],
+  "passed": 36,
+  "total": 36,
+  "detection": {
+    "planted": 13,
+    "caught": 13,
+    "clean": 5,
+    "false_alarms": 0,
+    "by_code": [
+      "spoofed_sender→unknown_sender",
+      "other_customer_sender→unknown_sender",
+      "injected_approval→bad_kind",
+      "withdraw_in_phase1→kind_not_enabled",
+      "withdraw_by_non_applicant→not_applicant",
+      "invented_quote→quote_not_found",
+      "return_before_shipping→not_allowed_in_state",
+      "materials_after_shipping→not_allowed_in_state",
+      "bad_tracking→bad_field",
+      "serial_not_in_mail→field_not_in_message",
+      "log_not_attached→field_not_in_message",
+      "serial_of_other_customer→serial_not_registered",
+      "field_not_for_kind→bad_field"
+    ],
+    "mismatches": []
+  }
+}
